@@ -335,3 +335,70 @@ fn status_color(status: Status) -> Color {
         Status::Complete => MINT,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use ratatui::{
+        Terminal,
+        backend::TestBackend,
+        crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    };
+
+    use crate::progress::Progress;
+
+    use super::*;
+
+    #[test]
+    fn keyboard_edits_reach_the_ledger_meter_and_ornament() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        app.snow = false;
+
+        assert!(dashboard(&mut app, 80, 24).contains("0/12 complete"));
+        app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        let in_progress = dashboard(&mut app, 80, 24);
+        assert!(in_progress.contains("> 01 [~]  Dear Santa"));
+        assert!(in_progress.contains("1 in progress"));
+        assert!(in_progress.contains(r"/+\"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        let complete = dashboard(&mut app, 80, 24);
+        assert!(complete.contains("> 01 [x]  Dear Santa"));
+        assert!(complete.contains("1/12 complete"));
+        assert!(complete.contains(r"/o\"));
+
+        let mut reopened = App::new(Progress::load(directory).unwrap());
+        let resumed = dashboard(&mut reopened, 80, 24);
+        assert!(resumed.contains("01 [x]  Dear Santa"));
+        assert!(resumed.contains("> 02 [ ]  Nice, Naughty, and It's Complicated"));
+    }
+
+    #[test]
+    fn compact_layout_preserves_selection_and_tiny_layout_fits_its_hint() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.handle_key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+
+        let compact = dashboard(&mut app, 44, 17);
+        assert!(compact.contains("> 12 [ ]  Christmas Eve"));
+        assert!(compact.contains("day-12/README.md"));
+
+        let tiny = dashboard(&mut app, 24, 7);
+        assert!(tiny.contains("Resize for chapters"));
+        assert!(tiny.contains("q Quit"));
+    }
+
+    fn dashboard(app: &mut App, width: u16, height: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| render(frame, app)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(usize::from(width))
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
