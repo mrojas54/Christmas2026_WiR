@@ -476,6 +476,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn falling_flakes_leave_the_tree_ornaments_readable() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(3, Status::Complete).unwrap();
+        progress.set_status(4, Status::InProgress).unwrap();
+        let mut app = App::new(progress);
+
+        for tick in 0..24 {
+            app.snow_frame = tick;
+            let screen = dashboard(&mut app, 78, 24);
+            assert!(screen.contains(r"/o + .\"), "tree changed on frame {tick}");
+        }
+    }
+
     fn left_edge_flakes(screen: &str) -> Vec<(usize, char)> {
         screen
             .lines()
