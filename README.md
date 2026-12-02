@@ -119,8 +119,11 @@ Run the tracker from the repository root.
 cargo run -p workshop-tracker
 ```
 
+On launch, the tracker shows the twelve gifts from the Christmas song in order. The opening takes about seven seconds, then the dashboard shows the gift for the selected day. Compact terminals use a one-line drawing on the dashboard.
+
 | Keys | Action |
 | --- | --- |
+| `Space` or `Enter` during the opening | Skip to your progress |
 | `←` / `→`, `↑` / `↓`, or `k` / `j` | Select the previous or next day |
 | `Home` / `End` | Jump to the first or last day |
 | `Space` or `Enter` | Cycle through To do, In progress, and Complete |
