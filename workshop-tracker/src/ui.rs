@@ -396,6 +396,7 @@ mod tests {
         let directory = temp.path().to_path_buf();
         let mut app = App::new(Progress::load(directory.clone()).unwrap());
         app.snow = false;
+        app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
 
         assert!(dashboard(&mut app, 80, 24).contains("0/12 complete"));
         app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
@@ -483,12 +484,62 @@ mod tests {
         progress.set_status(3, Status::Complete).unwrap();
         progress.set_status(4, Status::InProgress).unwrap();
         let mut app = App::new(progress);
+        app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
 
         for tick in 0..24 {
             app.snow_frame = tick;
             let screen = dashboard(&mut app, 78, 24);
             assert!(screen.contains(r"/o + .\"), "tree changed on frame {tick}");
         }
+    }
+
+    #[test]
+    fn sidebar_follows_the_selected_chapter_in_art_and_text() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let initial = dashboard(&mut app, 78, 24);
+        assert!(initial.contains("Workshop story"));
+        assert!(initial.contains("| cocoa |)"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let next = dashboard(&mut app, 78, 24);
+        assert!(next.contains("IT'S COMPLICATED"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        let second_chapter = dashboard(&mut app, 78, 24);
+        assert!(second_chapter.contains("Story arc / Day 02"));
+        assert!(second_chapter.contains("> 01-03  Rebuild the book"));
+        assert!(second_chapter.contains("It's Complicated."));
+
+        app.handle_key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+        let finale = dashboard(&mut app, 78, 24);
+        assert!(finale.contains("Story arc / Day 12"));
+        assert!(finale.contains(">    12  Christmas Eve"));
+        assert!(finale.contains("midnight."));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        assert!(dashboard(&mut app, 78, 24).contains("Midnight departure"));
+    }
+
+    #[test]
+    fn compact_story_view_keeps_the_chapter_selection_when_returning_to_the_ledger() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.handle_key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        let finale = dashboard(&mut app, 44, 17);
+        assert!(finale.contains("Story arc / Day 12"));
+        assert!(finale.contains("midnight."));
+
+        app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        let tally = dashboard(&mut app, 44, 17);
+        assert!(tally.contains("Story arc / Day 11"));
+        assert!(tally.contains("chalk"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        assert!(dashboard(&mut app, 44, 17).contains("> 11 [ ]  All Elves on Deck"));
     }
 
     fn left_edge_flakes(screen: &str) -> Vec<(usize, char)> {
