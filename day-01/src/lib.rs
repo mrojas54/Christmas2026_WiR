@@ -91,5 +91,12 @@ pub fn extract_name(sign_off: &str) -> String {
 /// A letter ending `"Love, zoë may from Tromsø"` gives
 /// `"name: Zoë May, town: Tromsø"`.
 pub fn read_letter(letter: &str) -> String {
-    todo!("read the letter {letter:?}")
+    let sign_off = letter
+        .lines()
+        .filter(|x| !x.trim().is_empty())
+        .last()
+        .unwrap_or("");
+    let name = extract_name(sign_off);
+    let town = extract_town(sign_off);
+    make_record(name.as_str(), town.as_str())
 }
