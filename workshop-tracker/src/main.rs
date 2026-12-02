@@ -1,4 +1,3 @@
-mod chapters;
 mod progress;
 mod ui;
 
@@ -11,25 +10,15 @@ use std::{
 use ratatui::{
     DefaultTerminal,
     crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
-    widgets::ListState,
 };
 
-use chapters::CHAPTERS;
-use progress::{Progress, Status};
+use progress::{DAY_COUNT, Progress, Status};
 
 const SNOW_INTERVAL: Duration = Duration::from_millis(120);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SideView {
-    Illustration,
-    Story,
-    Tree,
-}
-
 struct App {
     progress: Progress,
-    ledger: ListState,
-    side_view: SideView,
+    selected_day: usize,
     snow: bool,
     snow_frame: usize,
     save_error: Option<String>,
@@ -37,63 +26,43 @@ struct App {
 
 impl App {
     fn new(progress: Progress) -> Self {
-        let first_unfinished = (0..CHAPTERS.len())
+        let selected_day = (0..DAY_COUNT)
             .find(|&index| progress.status(index) != Status::Complete)
-            .unwrap_or(0);
+            .unwrap_or(DAY_COUNT - 1);
         Self {
             progress,
-            ledger: ListState::default().with_selected(Some(first_unfinished)),
-            side_view: SideView::Illustration,
+            selected_day,
             snow: true,
             snow_frame: 0,
             save_error: None,
         }
     }
 
-    fn selected(&self) -> usize {
-        self.ledger.selected().unwrap_or(0)
-    }
-
     fn handle_key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        let selected = self.selected();
+        let day = self.selected_day;
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.ledger.select(Some(selected.saturating_sub(1)))
+            KeyCode::Left | KeyCode::Up | KeyCode::Char('k') => {
+                self.selected_day = day.saturating_sub(1);
             }
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.ledger
-                    .select(Some((selected + 1).min(CHAPTERS.len() - 1)));
+            KeyCode::Right | KeyCode::Down | KeyCode::Char('j') => {
+                self.selected_day = (day + 1).min(DAY_COUNT - 1);
             }
-            KeyCode::Home => self.ledger.select(Some(0)),
-            KeyCode::End => self.ledger.select(Some(CHAPTERS.len() - 1)),
+            KeyCode::Home => self.selected_day = 0,
+            KeyCode::End => self.selected_day = DAY_COUNT - 1,
             KeyCode::Enter | KeyCode::Char(' ') if key.kind == KeyEventKind::Press => {
-                let status = self.progress.status(selected).next();
+                let status = self.progress.status(day).next();
                 self.save_error = self
                     .progress
-                    .set_status(selected, status)
+                    .set_status(day, status)
                     .err()
-                    .map(|error| format!("Couldn't save Day {:02}. {error}", selected + 1));
+                    .map(|error| format!("Couldn't save Day {:02}. {error}", day + 1));
             }
             KeyCode::Char('s') if key.kind == KeyEventKind::Press => self.snow = !self.snow,
-            KeyCode::Char('t') if key.kind == KeyEventKind::Press => {
-                self.side_view = if self.side_view == SideView::Story {
-                    SideView::Illustration
-                } else {
-                    SideView::Story
-                };
-            }
-            KeyCode::Char('p') if key.kind == KeyEventKind::Press => {
-                self.side_view = if self.side_view == SideView::Tree {
-                    SideView::Illustration
-                } else {
-                    SideView::Tree
-                };
-            }
             _ => {}
         }
         false

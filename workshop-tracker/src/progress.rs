@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
 };
 
-use crate::chapters::{CHAPTERS, chapter_folder};
+pub const DAY_COUNT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -43,14 +43,14 @@ impl Status {
 #[derive(Debug)]
 pub struct Progress {
     directory: PathBuf,
-    statuses: [Status; CHAPTERS.len()],
+    statuses: [Status; DAY_COUNT],
 }
 
 impl Progress {
     pub fn load(directory: PathBuf) -> io::Result<Self> {
-        let mut statuses = [Status::ToDo; CHAPTERS.len()];
+        let mut statuses = [Status::ToDo; DAY_COUNT];
         for (index, status) in statuses.iter_mut().enumerate() {
-            let path = directory.join(chapter_folder(index));
+            let path = directory.join(day_filename(index));
             let record = match fs::read_to_string(&path) {
                 Ok(record) => record,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -74,8 +74,14 @@ impl Progress {
         })
     }
 
-    pub fn status(&self, chapter: usize) -> Status {
-        self.statuses[chapter]
+    pub fn status(&self, day: usize) -> Status {
+        self.statuses[day]
+    }
+
+    pub fn earlier_days_complete(&self, day: usize) -> bool {
+        self.statuses[..day]
+            .iter()
+            .all(|&status| status == Status::Complete)
     }
 
     pub fn count(&self, status: Status) -> usize {
@@ -85,16 +91,20 @@ impl Progress {
             .count()
     }
 
-    pub fn set_status(&mut self, chapter: usize, status: Status) -> io::Result<()> {
+    pub fn set_status(&mut self, day: usize, status: Status) -> io::Result<()> {
         fs::create_dir_all(&self.directory)?;
         // Replace only this chapter's record so separate sessions can mark different days.
         let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
         writeln!(temp, "{}", status.record())?;
         temp.as_file().sync_all()?;
-        temp.persist(self.directory.join(chapter_folder(chapter)))?;
-        self.statuses[chapter] = status;
+        temp.persist(self.directory.join(day_filename(day)))?;
+        self.statuses[day] = status;
         Ok(())
     }
+}
+
+fn day_filename(index: usize) -> String {
+    format!("day-{:02}", index + 1)
 }
 
 #[cfg(test)]
