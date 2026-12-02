@@ -124,14 +124,18 @@ cargo run -p workshop-tracker
 | `↑` / `↓` or `k` / `j` | Move between chapters |
 | `Home` / `End` | Jump to the first or last chapter |
 | `Space` or `Enter` | Cycle through To do, In progress, and Complete |
+| `t` | Switch between ASCII scenes and the story arc |
+| `p` | Show the ornament tree or return to the illustrations |
 | `s` | Toggle snowfall |
 | `q`, `Esc`, or `Ctrl+C` | Quit |
 
 The tracker saves each change in `.workshop-progress/` at the repository root. When you reopen it, it selects the first unfinished chapter if there is one.
 
-Each chapter has an ornament. Complete all twelve to light the star at the top. At 78 columns and 24 rows you'll see the tree, and at 28 rows you'll also see the snowy cabin.
+The sidebar follows the selected chapter, with one ASCII scene and a short story summary for each day. The sidebar fits at 78 columns and 24 rows. In a compact terminal, `t` switches between the chapter ledger and the story.
 
-Snowfall starts automatically. Flakes drift past the cabin and tree in the full layout and fall along the edges in compact terminals. Press `s` to turn it off or back on.
+In the sidebar, each ornament marks a chapter. Complete all twelve to light the tree's star. At 78 columns and 28 rows you'll also see the snowy cabin.
+
+Snowfall starts automatically around the cabin, the illustrated scenes, and the ornament tree. In compact terminals, flakes fall along the edges.
 
 ## Reviewing each other's work
 
