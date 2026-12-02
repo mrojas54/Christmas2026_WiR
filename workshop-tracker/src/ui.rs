@@ -352,6 +352,50 @@ mod tests {
         assert!(last.contains("0/12 complete"));
     }
 
+    #[test]
+    fn opening_shows_each_gift_before_resuming_the_saved_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        let mut app = App::new(progress);
+        app.snow = false;
+        app.opening_frame = Some(0);
+
+        for (day, gift) in GIFTS.iter().enumerate() {
+            let scene = dashboard(&app, 30, 10);
+            assert!(scene.contains(gift.name));
+            assert!(scene.contains(&format!("Day {:02} of 12", day + 1)));
+            for row in gift.art.iter().map(|row| row.trim_start()) {
+                assert!(scene.contains(row), "art for day {}", day + 1);
+            }
+            for _ in 0..crate::FRAMES_PER_GIFT {
+                assert_eq!(app.opening_day(), Some(day));
+                app.advance_animation();
+            }
+        }
+
+        assert_eq!(app.opening_day(), None);
+        let resumed = dashboard(&app, 80, 24);
+        assert!(resumed.contains("1/12 complete"));
+        assert!(resumed.contains("Day 02 of 12"));
+        assert!(resumed.contains("Two turtle doves"));
+    }
+
+    #[test]
+    fn skip_keys_do_not_edit_progress() {
+        let temp = tempfile::tempdir().unwrap();
+        let progress_directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(progress_directory.clone()).unwrap());
+
+        for skip in [KeyCode::Char(' '), KeyCode::Enter] {
+            app.opening_frame = Some(0);
+            assert!(!app.handle_key(KeyEvent::new(skip, KeyModifiers::NONE)));
+            assert_eq!(app.opening_day(), None);
+            assert_eq!(app.progress.status(0), Status::ToDo);
+            assert!(!progress_directory.exists());
+        }
+    }
+
     fn dashboard(app: &App, width: u16, height: u16) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| render(frame, app)).unwrap();
