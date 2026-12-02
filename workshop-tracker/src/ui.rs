@@ -7,8 +7,8 @@ use ratatui::{
 };
 
 use crate::{
-    App,
-    chapters::{CHAPTERS, chapter_folder},
+    App, SideView,
+    chapters::{CHAPTERS, STORY_ARC, chapter_folder},
     progress::Status,
 };
 
@@ -70,40 +70,15 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         width,
         height,
     );
-    let show_tree = width >= 76 && height >= 24;
-    let [banner, meter, body, footer] = Layout::vertical([
-        Constraint::Length(if show_tree && height >= 28 { 7 } else { 3 }),
-        Constraint::Length(3),
-        Constraint::Fill(1),
-        Constraint::Length(2),
-    ])
-    .areas(area);
-
-    draw_banner(frame, banner, app);
-    draw_progress(frame, meter, app);
-
-    if show_tree {
-        let [ledger, _, sidebar] = Layout::horizontal([
-            Constraint::Fill(1),
-            Constraint::Length(1),
-            Constraint::Length(if width >= 96 { 37 } else { 29 }),
-        ])
-        .areas(body);
-        let [tree, detail] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(5)]).areas(sidebar);
-        draw_ledger(frame, ledger, app);
-        draw_tree(frame, tree, app);
-        draw_chapter(frame, detail, app);
-    } else if body.height >= 9 {
-        let [ledger, detail] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(4)]).areas(body);
-        draw_ledger(frame, ledger, app);
-        draw_chapter(frame, detail, app);
+    let show_sidebar = width >= 76 && height >= 24;
+    let [main, footer] = Layout::vertical([Constraint::Fill(1), Constraint::Length(2)]).areas(area);
+    if !show_sidebar && app.side_view == SideView::Story {
+        draw_story_arc(frame, main, app);
     } else {
-        draw_ledger(frame, body, app);
+        draw_tracker(frame, main, app, show_sidebar);
     }
 
-    if !show_tree {
+    if !show_sidebar {
         let left = Rect::new(full.x, area.y, area.x - full.x, area.height);
         let right = Rect::new(
             area.right(),
@@ -115,7 +90,48 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         draw_snow(frame, right, app);
     }
 
-    draw_footer(frame, footer, app, show_tree);
+    draw_footer(frame, footer, app, show_sidebar);
+}
+
+fn draw_tracker(frame: &mut Frame, area: Rect, app: &mut App, show_sidebar: bool) {
+    let banner_height = if show_sidebar && area.height >= 26 {
+        7
+    } else {
+        3
+    };
+    let [banner, meter, body] = Layout::vertical([
+        Constraint::Length(banner_height),
+        Constraint::Length(3),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    draw_banner(frame, banner, app);
+    draw_progress(frame, meter, app);
+
+    if show_sidebar {
+        let [ledger, _, sidebar] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+            Constraint::Length(if area.width >= 96 { 37 } else { 29 }),
+        ])
+        .areas(body);
+        let [story, detail] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(5)]).areas(sidebar);
+        draw_ledger(frame, ledger, app);
+        match app.side_view {
+            SideView::Illustration => draw_story_art(frame, story, app),
+            SideView::Story => draw_story_arc(frame, story, app),
+            SideView::Tree => draw_tree(frame, story, app),
+        }
+        draw_chapter(frame, detail, app);
+    } else if body.height >= 9 {
+        let [ledger, detail] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(4)]).areas(body);
+        draw_ledger(frame, ledger, app);
+        draw_chapter(frame, detail, app);
+    } else {
+        draw_ledger(frame, body, app);
+    }
 }
 
 fn panel(title: impl Into<Line<'static>>, background: Color) -> Block<'static> {
@@ -262,6 +278,84 @@ fn draw_chapter(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn draw_story_art(frame: &mut Frame, area: Rect, app: &App) {
+    let day = app.selected() + 1;
+    let chapter = &CHAPTERS[app.selected()];
+    let act_title = STORY_ARC
+        .iter()
+        .find(|act| act.days.contains(&day))
+        .map_or("", |act| act.title);
+    let story = panel(" Workshop story ", PINE);
+    let inside = story.inner(area);
+    frame.render_widget(story, area);
+    let [act, sky, caption] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Fill(1),
+        Constraint::Length(1),
+    ])
+    .areas(inside);
+    frame.render_widget(Line::from(act_title.fg(MUTED)).centered(), act);
+    frame.render_widget(
+        Line::from(chapter.caption.fg(GOLD).bold()).centered(),
+        caption,
+    );
+
+    draw_snow(frame, sky, app);
+    let art_width = chapter.art.iter().map(|row| row.len()).max().unwrap_or(0) as u16;
+    let art_x = sky.x + (sky.width - art_width) / 2;
+    let art_y = sky.y + (sky.height - chapter.art.len() as u16) / 2;
+    draw_art(frame, art_x, art_y, chapter.art, |symbol| {
+        let color = match symbol {
+            'A'..='Z' | '0'..='9' | '*' => GOLD,
+            '+' | '?' | '!' => RED,
+            '[' | ']' | '=' | '~' => MINT,
+            _ => CREAM,
+        };
+        (symbol, color)
+    });
+}
+
+fn draw_story_arc(frame: &mut Frame, area: Rect, app: &App) {
+    let day = app.selected() + 1;
+    let story = panel(format!(" Story arc / Day {day:02} "), PINE).padding(Padding::horizontal(1));
+    let inside = story.inner(area);
+    frame.render_widget(story, area);
+
+    let [arc, _, summary] = Layout::vertical([
+        Constraint::Length(STORY_ARC.len() as u16),
+        Constraint::Length(u16::from(inside.height >= 9)),
+        Constraint::Fill(1),
+    ])
+    .areas(inside);
+    let stages = STORY_ARC
+        .iter()
+        .map(|act| {
+            let active = act.days.contains(&day);
+            let leading = if active { ">" } else { " " };
+            let first = act.days.start();
+            let last = act.days.end();
+            let days = if first == last {
+                format!("   {last:02}")
+            } else {
+                format!("{first:02}-{last:02}")
+            };
+            let line = Line::from(format!("{leading} {days}  {}", act.title));
+            if active {
+                line.fg(GOLD).bold()
+            } else {
+                line.fg(MUTED)
+            }
+        })
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(stages), arc);
+    frame.render_widget(
+        Paragraph::new(CHAPTERS[app.selected()].story)
+            .fg(CREAM)
+            .wrap(Wrap { trim: true }),
+        summary,
+    );
+}
+
 fn draw_tree(frame: &mut Frame, area: Rect, app: &App) {
     let tree = panel(" Workshop tree ", PINE);
     let sky = tree.inner(area);
@@ -341,13 +435,20 @@ fn draw_art(
     }
 }
 
-fn draw_footer(frame: &mut Frame, area: Rect, app: &App, show_tree: bool) {
+fn draw_footer(frame: &mut Frame, area: Rect, app: &App, show_sidebar: bool) {
+    let compact_story = !show_sidebar && app.side_view == SideView::Story;
     let mut controls = vec![
-        (if show_tree { "↑↓ / j k" } else { "↑↓" }).fg(GOLD),
+        (if show_sidebar {
+            "↑↓ / j k"
+        } else {
+            "↑↓"
+        })
+        .fg(GOLD),
         " Move  ".fg(MUTED),
-        "Space".fg(GOLD),
-        " Status  ".fg(MUTED),
     ];
+    if !compact_story {
+        controls.extend(["Space".fg(GOLD), " Status  ".fg(MUTED)]);
+    }
     let snow_control = [
         "s".fg(GOLD),
         (if app.snow { " Snow on" } else { " Snow off" }).fg(MUTED),
@@ -359,10 +460,28 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App, show_tree: bool) {
     }
     controls.push("q".fg(GOLD));
     controls.push(" Quit".fg(MUTED));
-    let note = match app.save_error.as_deref() {
-        Some(message) => Line::from(message.fg(RED)),
-        None if !snow_fits_inline => Line::from_iter(snow_control),
-        None => Line::default(),
+    let note = if let Some(message) = app.save_error.as_deref() {
+        Line::from(message.fg(RED))
+    } else {
+        let story_label = match (app.side_view, show_sidebar) {
+            (SideView::Story, false) => " Back to ledger",
+            (SideView::Story, true) => " Story art",
+            _ => " Story text",
+        };
+        let mut views = vec!["t".fg(GOLD), story_label.fg(MUTED)];
+        if show_sidebar {
+            let tree_label = if app.side_view == SideView::Tree {
+                " Story art"
+            } else {
+                " Tree"
+            };
+            views.extend([Span::raw("  "), "p".fg(GOLD), tree_label.fg(MUTED)]);
+        }
+        if !snow_fits_inline {
+            views.push(Span::raw("  "));
+            views.extend(snow_control);
+        }
+        Line::from(views)
     };
     frame.render_widget(
         Paragraph::new(vec![Line::from(controls), note]).centered(),

@@ -19,9 +19,17 @@ use progress::{Progress, Status};
 
 const SNOW_INTERVAL: Duration = Duration::from_millis(120);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SideView {
+    Illustration,
+    Story,
+    Tree,
+}
+
 struct App {
     progress: Progress,
     ledger: ListState,
+    side_view: SideView,
     snow: bool,
     snow_frame: usize,
     save_error: Option<String>,
@@ -35,6 +43,7 @@ impl App {
         Self {
             progress,
             ledger: ListState::default().with_selected(Some(first_unfinished)),
+            side_view: SideView::Illustration,
             snow: true,
             snow_frame: 0,
             save_error: None,
@@ -71,6 +80,20 @@ impl App {
                     .map(|error| format!("Couldn't save Day {:02}. {error}", selected + 1));
             }
             KeyCode::Char('s') if key.kind == KeyEventKind::Press => self.snow = !self.snow,
+            KeyCode::Char('t') if key.kind == KeyEventKind::Press => {
+                self.side_view = if self.side_view == SideView::Story {
+                    SideView::Illustration
+                } else {
+                    SideView::Story
+                };
+            }
+            KeyCode::Char('p') if key.kind == KeyEventKind::Press => {
+                self.side_view = if self.side_view == SideView::Tree {
+                    SideView::Illustration
+                } else {
+                    SideView::Tree
+                };
+            }
             _ => {}
         }
         false
