@@ -234,6 +234,28 @@ mod tests {
         assert!(first.contains("All previous days complete  Yes"));
     }
 
+    #[test]
+    fn selecting_a_day_displays_its_gift() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let first = dashboard(&app, 80, 24);
+        assert!(first.contains("Partridge in a pear tree"));
+        assert!(first.contains("(o>"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        let second = dashboard(&app, 80, 24);
+        assert!(second.contains("Two turtle doves"));
+        assert!(second.contains("Day 02 of 12"));
+
+        app.handle_key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+        let last = dashboard(&app, 80, 24);
+        assert!(last.contains("Twelve drummers drumming"));
+        assert!(last.contains("/[=]"));
+        assert!(last.contains("Day 12 of 12"));
+        assert!(last.contains("0/12 complete"));
+    }
+
     fn dashboard(app: &App, width: u16, height: u16) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| render(frame, app)).unwrap();
