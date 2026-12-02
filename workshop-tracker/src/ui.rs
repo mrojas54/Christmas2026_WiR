@@ -661,6 +661,37 @@ mod tests {
         assert!(dashboard(&mut app, 44, 17).contains("> 11 [ ]  All Elves on Deck"));
     }
 
+    #[test]
+    fn every_chapters_art_and_story_fit_at_the_minimum_sizes() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        for (index, chapter) in CHAPTERS.iter().enumerate() {
+            app.ledger.select(Some(index));
+            app.side_view = SideView::Illustration;
+            let illustration = dashboard(&mut app, 78, 24);
+            assert!(illustration.contains(chapter.caption));
+            for row in chapter.art {
+                assert!(
+                    illustration.contains(row.trim_start()),
+                    "art for day {}",
+                    index + 1
+                );
+            }
+
+            app.side_view = SideView::Story;
+            let ending = chapter.story.split_whitespace().last().unwrap();
+            for (width, height) in [(78, 24), (32, 12)] {
+                let text = dashboard(&mut app, width, height);
+                assert!(
+                    text.contains(ending),
+                    "story for day {} at {width}x{height}",
+                    index + 1
+                );
+            }
+        }
+    }
+
     fn left_edge_flakes(screen: &str) -> Vec<(usize, char)> {
         screen
             .lines()
