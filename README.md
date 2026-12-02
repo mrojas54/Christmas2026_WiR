@@ -111,6 +111,26 @@ Day 1 has a short [introduction to how tests work](day-01/README.md).
 
 Day 12 is different: it's a project, with no tests. This is your opportunity to apply what you've learned in the previous days to a larger, more open-ended challenge and take it in a direction that interests you.
 
+## Workshop progress tracker
+
+Run the tracker from the repository root.
+
+```sh
+cargo run -p workshop-tracker
+```
+
+| Keys | Action |
+| --- | --- |
+| `↑` / `↓` or `k` / `j` | Move between chapters |
+| `Home` / `End` | Jump to the first or last chapter |
+| `Space` or `Enter` | Cycle through To do, In progress, and Complete |
+| `s` | Toggle snowfall |
+| `q`, `Esc`, or `Ctrl+C` | Quit |
+
+The tracker saves each change in `.workshop-progress/` at the repository root. When you reopen it, it selects the first unfinished chapter if there is one.
+
+Each chapter has an ornament. Complete all twelve to light the star at the top. At 78 columns and 24 rows you'll see the tree, and at 28 rows you'll also see the snowy cabin.
+
 ## Reviewing each other's work
 
 The best part of this challenge is seeing how other people solve the same problem.
