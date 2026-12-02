@@ -17,3 +17,6 @@
 # Environment files
 .env
 Cargo.lock
+
+# Local workshop tracker progress
+/.workshop-progress/

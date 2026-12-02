@@ -1,36 +1,104 @@
-use std::{io, path::PathBuf};
+use std::{
+    fs,
+    io::{self, Write},
+    path::PathBuf,
+};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+use crate::chapters::{CHAPTERS, chapter_folder};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
-    #[default]
     ToDo,
     InProgress,
     Complete,
 }
 
-#[derive(Debug, Default)]
+impl Status {
+    pub fn next(self) -> Self {
+        match self {
+            Self::ToDo => Self::InProgress,
+            Self::InProgress => Self::Complete,
+            Self::Complete => Self::ToDo,
+        }
+    }
+
+    fn record(self) -> &'static str {
+        match self {
+            Self::ToDo => "to-do",
+            Self::InProgress => "in-progress",
+            Self::Complete => "complete",
+        }
+    }
+
+    fn from_record(record: &str) -> Option<Self> {
+        match record.trim() {
+            "to-do" => Some(Self::ToDo),
+            "in-progress" => Some(Self::InProgress),
+            "complete" => Some(Self::Complete),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct Progress {
-    statuses: [Status; 12],
+    directory: PathBuf,
+    statuses: [Status; CHAPTERS.len()],
 }
 
 impl Progress {
-    pub fn load(_directory: PathBuf) -> io::Result<Self> {
-        Ok(Self::default())
+    pub fn load(directory: PathBuf) -> io::Result<Self> {
+        let mut statuses = [Status::ToDo; CHAPTERS.len()];
+        for (index, status) in statuses.iter_mut().enumerate() {
+            let path = directory.join(chapter_folder(index));
+            let record = match fs::read_to_string(&path) {
+                Ok(record) => record,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("Reading {}: {error}", path.display()),
+                    ));
+                }
+            };
+            *status = Status::from_record(&record).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("Unknown progress status in {}", path.display()),
+                )
+            })?;
+        }
+        Ok(Self {
+            directory,
+            statuses,
+        })
     }
 
     pub fn status(&self, chapter: usize) -> Status {
         self.statuses[chapter]
     }
 
-    pub fn set_status(&mut self, _chapter: usize, _status: Status) -> io::Result<()> {
+    pub fn count(&self, status: Status) -> usize {
+        self.statuses
+            .iter()
+            .filter(|&&entry| entry == status)
+            .count()
+    }
+
+    pub fn set_status(&mut self, chapter: usize, status: Status) -> io::Result<()> {
+        fs::create_dir_all(&self.directory)?;
+        // Replace only this chapter's record so separate sessions can mark different days.
+        let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
+        writeln!(temp, "{}", status.record())?;
+        temp.as_file().sync_all()?;
+        temp.persist(self.directory.join(chapter_folder(chapter)))?;
+        self.statuses[chapter] = status;
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
 
     #[test]

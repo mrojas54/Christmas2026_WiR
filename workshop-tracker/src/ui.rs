@@ -1,0 +1,337 @@
+use ratatui::{
+    Frame,
+    layout::{Constraint, Layout, Rect},
+    style::{Color, Style, Stylize},
+    text::{Line, Span},
+    widgets::{Block, BorderType, HighlightSpacing, List, ListItem, Padding, Paragraph, Wrap},
+};
+
+use crate::{
+    App,
+    chapters::{CHAPTERS, chapter_folder},
+    progress::Status,
+};
+
+const NIGHT: Color = Color::Rgb(8, 21, 24);
+const PANEL: Color = Color::Rgb(16, 38, 40);
+const PINE: Color = Color::Rgb(11, 32, 32);
+const CRANBERRY: Color = Color::Rgb(77, 30, 43);
+const BORDER: Color = Color::Rgb(72, 126, 119);
+const SELECTED: Color = Color::Rgb(36, 78, 70);
+const CREAM: Color = Color::Rgb(255, 241, 214);
+const GOLD: Color = Color::Rgb(255, 206, 117);
+const MINT: Color = Color::Rgb(126, 221, 166);
+const RED: Color = Color::Rgb(255, 136, 151);
+const MUTED: Color = Color::Rgb(167, 198, 191);
+const SNOW: Color = Color::Rgb(116, 167, 177);
+
+const CABIN: [&str; 5] = [
+    r"       .     ___[]_        .",
+    r"   *        /_____/ \   *",
+    r"      .    /_____/___\",
+    r"           | [=]  _  |    .",
+    r"    ~~~~~~~|_____|_|_|~~~~~~~",
+];
+
+// Letters a through l reserve one ornament for each chapter in order.
+const TREE: [&str; 9] = [
+    r"          *",
+    r"         /a\",
+    r"        /b~c\",
+    r"       /d e f\",
+    r"      /~g~~~h~\",
+    r"     /i  j  k  \",
+    r"    /___~~l_____\",
+    r"         | |",
+    r"   +--+  |_|  +--+",
+];
+const TREE_WIDTH: u16 = 21;
+
+pub fn render(frame: &mut Frame, app: &mut App) {
+    let full = frame.area();
+    frame.render_widget(Block::new().style(Style::new().bg(NIGHT)), full);
+    if full.width < 32 || full.height < 12 {
+        frame.render_widget(
+            Paragraph::new("Workshop Rewrite\nResize for chapters\nq Quit")
+                .fg(CREAM)
+                .centered(),
+            full,
+        );
+        return;
+    }
+
+    let width = full.width.saturating_sub(2).min(116);
+    let height = full.height.min(34);
+    let area = Rect::new(
+        full.x + (full.width - width) / 2,
+        full.y + (full.height - height) / 2,
+        width,
+        height,
+    );
+    let show_tree = width >= 76 && height >= 24;
+    let [banner, meter, body, footer] = Layout::vertical([
+        Constraint::Length(if show_tree && height >= 28 { 7 } else { 3 }),
+        Constraint::Length(3),
+        Constraint::Fill(1),
+        Constraint::Length(2),
+    ])
+    .areas(area);
+
+    draw_banner(frame, banner);
+    draw_progress(frame, meter, app);
+
+    if show_tree {
+        let [ledger, _, sidebar] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+            Constraint::Length(if width >= 96 { 37 } else { 29 }),
+        ])
+        .areas(body);
+        let [tree, detail] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(5)]).areas(sidebar);
+        draw_ledger(frame, ledger, app);
+        draw_tree(frame, tree, app);
+        draw_chapter(frame, detail, app);
+    } else if body.height >= 9 {
+        let [ledger, detail] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(4)]).areas(body);
+        draw_ledger(frame, ledger, app);
+        draw_chapter(frame, detail, app);
+    } else {
+        draw_ledger(frame, body, app);
+    }
+
+    draw_footer(frame, footer, app, show_tree);
+}
+
+fn panel(title: impl Into<Line<'static>>, background: Color) -> Block<'static> {
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(BORDER))
+        .style(Style::new().bg(background))
+        .title(title)
+        .title_style(Style::new().fg(CREAM).bold())
+}
+
+fn draw_banner(frame: &mut Frame, area: Rect) {
+    let banner = panel("", CRANBERRY)
+        .border_style(Style::new().fg(RED))
+        .padding(Padding::horizontal(1));
+    let inside = banner.inner(area);
+    frame.render_widget(banner, area);
+
+    if area.height == 3 {
+        let heading = Line::from(vec![
+            "* ".fg(GOLD),
+            "The Workshop Rewrite".fg(CREAM).bold(),
+            " *".fg(GOLD),
+        ]);
+        frame.render_widget(heading.centered(), inside);
+        return;
+    }
+
+    let [copy, cabin_area] =
+        Layout::horizontal([Constraint::Fill(1), Constraint::Length(33)]).areas(inside);
+    let heading = Paragraph::new(vec![
+        Line::default(),
+        Line::from("W O M E N   I N   R U S T".fg(GOLD).bold()),
+        Line::from("The Workshop Rewrite".fg(CREAM).bold()),
+        Line::from("12 Days of Rust progress tracker".fg(CREAM)),
+    ])
+    .block(Block::new().padding(Padding::horizontal(2)));
+    frame.render_widget(heading, copy);
+
+    let cabin = CABIN.map(|row| {
+        Line::from_iter(row.chars().map(|cell| {
+            let color = match cell {
+                '*' | '=' => GOLD,
+                '.' | '~' => SNOW,
+                _ => CREAM,
+            };
+            Span::styled(cell.to_string(), Style::new().fg(color))
+        }))
+    });
+    frame.render_widget(Paragraph::new(cabin.to_vec()), cabin_area);
+}
+
+fn draw_progress(frame: &mut Frame, area: Rect, app: &App) {
+    let complete = app.progress.count(Status::Complete);
+    let in_progress = app.progress.count(Status::InProgress);
+    let segment_width = match area.width {
+        94.. => 3,
+        78.. => 2,
+        _ => 1,
+    };
+    let mut meter = Vec::new();
+    if area.width >= 35 {
+        meter.push(" [".fg(MUTED));
+        for index in 0..CHAPTERS.len() {
+            if segment_width > 1 && index > 0 {
+                meter.push(Span::raw(" "));
+            }
+            let (symbol, color) = match app.progress.status(index) {
+                Status::ToDo => (".", MUTED),
+                Status::InProgress => ("+", GOLD),
+                Status::Complete if index % 2 == 0 => ("#", RED),
+                Status::Complete => ("#", CREAM),
+            };
+            meter.push(symbol.repeat(segment_width).fg(color).bold());
+        }
+        meter.push("] ".fg(MUTED));
+    }
+    meter.push(
+        format!(" {complete}/{} complete", CHAPTERS.len())
+            .fg(CREAM)
+            .bold(),
+    );
+    if area.width >= 54 {
+        let caption = if complete == CHAPTERS.len() {
+            "  ·  Sleigh ready!".to_string().fg(GOLD)
+        } else {
+            format!("  ·  {in_progress} in progress").fg(MUTED)
+        };
+        meter.push(caption);
+    }
+    frame.render_widget(
+        Paragraph::new(Line::from(meter)).block(panel(" Delivery progress ", PANEL)),
+        area,
+    );
+}
+
+fn draw_ledger(frame: &mut Frame, area: Rect, app: &mut App) {
+    let entries = CHAPTERS.iter().enumerate().map(|(index, chapter)| {
+        let status = app.progress.status(index);
+        let mark = match status {
+            Status::ToDo => "[ ]",
+            Status::InProgress => "[~]",
+            Status::Complete => "[x]",
+        };
+        ListItem::new(Line::from(vec![
+            format!("{:02} ", index + 1).fg(MUTED),
+            mark.fg(status_color(status)).bold(),
+            "  ".into(),
+            chapter.title.fg(CREAM),
+        ]))
+    });
+    let ledger = List::new(entries)
+        .block(panel(" Chapter ledger ", PANEL))
+        .highlight_symbol("> ")
+        .highlight_spacing(HighlightSpacing::Always)
+        .highlight_style(Style::new().fg(GOLD).bg(SELECTED).bold());
+    frame.render_stateful_widget(ledger, area, &mut app.ledger);
+}
+
+fn draw_chapter(frame: &mut Frame, area: Rect, app: &App) {
+    let index = app.selected();
+    let status = app.progress.status(index);
+    let label = match status {
+        Status::ToDo => "To do",
+        Status::InProgress => "In progress",
+        Status::Complete => "Complete",
+    };
+    let detail = panel(format!(" Day {:02} / {label} ", index + 1), PANEL)
+        .title_style(Style::new().fg(status_color(status)).bold())
+        .padding(Padding::horizontal(1));
+    let inside = detail.inner(area);
+    frame.render_widget(detail, area);
+
+    let [topic, path] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(inside);
+    frame.render_widget(
+        Paragraph::new(CHAPTERS[index].topic)
+            .fg(CREAM)
+            .wrap(Wrap { trim: true }),
+        topic,
+    );
+    frame.render_widget(
+        Line::from(format!("{}/README.md", chapter_folder(index)).fg(MUTED)),
+        path,
+    );
+}
+
+fn draw_tree(frame: &mut Frame, area: Rect, app: &App) {
+    let tree = panel(" Workshop tree ", PINE);
+    let sky = tree.inner(area);
+    frame.render_widget(tree, area);
+
+    let margin = (sky.width - TREE_WIDTH) / 2;
+    let tree_x = sky.x + margin;
+    let tree_y = sky.y + (sky.height - TREE.len() as u16) / 2;
+    let complete = app.progress.count(Status::Complete) == CHAPTERS.len();
+
+    if app.snow {
+        for (index, flake) in ["*", ".", "+", ".", ".", "*", ".", "+"].iter().enumerate() {
+            let drift = ((index + app.snow_frame / 3) % usize::from(margin)) as u16;
+            let x = if index % 2 == 0 {
+                sky.x + drift
+            } else {
+                sky.right() - 1 - drift
+            };
+            let y = sky.y + ((index * 5 + app.snow_frame) % usize::from(sky.height)) as u16;
+            frame
+                .buffer_mut()
+                .set_string(x, y, flake, Style::new().fg(SNOW));
+        }
+    }
+
+    for (row, art) in TREE.iter().enumerate() {
+        for (column, cell) in art.chars().enumerate().filter(|&(_, cell)| cell != ' ') {
+            let (symbol, color) = match cell {
+                'a'..='l' => {
+                    let index = (cell as u8 - b'a') as usize;
+                    match app.progress.status(index) {
+                        Status::ToDo => ('.', MUTED),
+                        Status::InProgress => ('+', GOLD),
+                        Status::Complete => ('o', [RED, GOLD, CREAM][index % 3]),
+                    }
+                }
+                '*' if complete => (cell, GOLD),
+                '*' => (cell, SNOW),
+                '~' => (cell, GOLD),
+                '+' | '-' => (cell, RED),
+                _ => (cell, MINT),
+            };
+            frame.buffer_mut().set_string(
+                tree_x + column as u16,
+                tree_y + row as u16,
+                symbol.encode_utf8(&mut [0; 4]),
+                Style::new().fg(color),
+            );
+        }
+    }
+}
+
+fn draw_footer(frame: &mut Frame, area: Rect, app: &App, show_tree: bool) {
+    let mut controls = vec![
+        (if show_tree { "↑↓ / j k" } else { "↑↓" }).fg(GOLD),
+        " Move  ".fg(MUTED),
+        "Space".fg(GOLD),
+        " Status  ".fg(MUTED),
+    ];
+    if show_tree {
+        controls.push("s".fg(GOLD));
+        controls.push(
+            (if app.snow {
+                " Snow on   "
+            } else {
+                " Snow off   "
+            })
+            .fg(MUTED),
+        );
+    }
+    controls.push("q".fg(GOLD));
+    controls.push(" Quit".fg(MUTED));
+    let message = app.save_error.as_deref().unwrap_or("");
+    frame.render_widget(
+        Paragraph::new(vec![Line::from(controls), Line::from(message.fg(RED))]).centered(),
+        area,
+    );
+}
+
+fn status_color(status: Status) -> Color {
+    match status {
+        Status::ToDo => MUTED,
+        Status::InProgress => GOLD,
+        Status::Complete => MINT,
+    }
+}
