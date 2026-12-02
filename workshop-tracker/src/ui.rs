@@ -692,6 +692,52 @@ mod tests {
         }
     }
 
+    #[test]
+    fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        progress.set_status(1, Status::InProgress).unwrap();
+        progress.set_status(3, Status::Complete).unwrap();
+        let mut app = App::new(progress);
+
+        let second = dashboard(&mut app, 80, 24);
+        assert!(second.contains("2/12 complete"));
+        assert!(second.contains("Day 02 of 12"));
+        assert!(second.contains("All previous days complete  Yes"));
+        assert!(!second.contains("Chapter ledger"));
+        assert!(!second.contains("Workshop story"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let third = dashboard(&mut app, 80, 24);
+        assert!(third.contains("Day 03 of 12"));
+        assert!(third.contains("All previous days complete  No"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let updated = dashboard(&mut app, 80, 24);
+        assert!(updated.contains("3/12 complete"));
+        assert!(updated.contains("Day 03 of 12"));
+        assert!(updated.contains("All previous days complete  Yes"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let fourth = dashboard(&mut app, 80, 24);
+        assert!(fourth.contains("Day 04 of 12"));
+        assert!(fourth.contains("All previous days complete  No"));
+    }
+
+    #[test]
+    fn day_one_has_no_previous_days() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let first = dashboard(&mut app, 80, 24);
+        assert!(first.contains("0/12 complete"));
+        assert!(first.contains("Day 01 of 12"));
+        assert!(first.contains("All previous days complete  Yes"));
+    }
+
     fn left_edge_flakes(screen: &str) -> Vec<(usize, char)> {
         screen
             .lines()
