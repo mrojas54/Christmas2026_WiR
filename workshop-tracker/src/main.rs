@@ -17,7 +17,7 @@ use ratatui::{
 use chapters::CHAPTERS;
 use progress::{Progress, Status};
 
-const SNOW_INTERVAL: Duration = Duration::from_millis(240);
+const SNOW_INTERVAL: Duration = Duration::from_millis(120);
 
 struct App {
     progress: Progress,

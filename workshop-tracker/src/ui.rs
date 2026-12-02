@@ -24,14 +24,16 @@ const MINT: Color = Color::Rgb(126, 221, 166);
 const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
+const FROST: Color = Color::Rgb(220, 243, 250);
 
 const CABIN: [&str; 5] = [
-    r"       .     ___[]_        .",
-    r"   *        /_____/ \   *",
-    r"      .    /_____/___\",
-    r"           | [=]  _  |    .",
+    r"             ___[]_",
+    r"            /_____/ \",
+    r"           /_____/___\",
+    r"           | [=]  _  |",
     r"    ~~~~~~~|_____|_|_|~~~~~~~",
 ];
+const CABIN_WIDTH: u16 = 33;
 
 // Letters a through l reserve one ornament for each chapter in order.
 const TREE: [&str; 9] = [
@@ -77,7 +79,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     ])
     .areas(area);
 
-    draw_banner(frame, banner);
+    draw_banner(frame, banner, app);
     draw_progress(frame, meter, app);
 
     if show_tree {
@@ -101,6 +103,18 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         draw_ledger(frame, body, app);
     }
 
+    if !show_tree {
+        let left = Rect::new(full.x, area.y, area.x - full.x, area.height);
+        let right = Rect::new(
+            area.right(),
+            area.y,
+            full.right() - area.right(),
+            area.height,
+        );
+        draw_snow(frame, left, app);
+        draw_snow(frame, right, app);
+    }
+
     draw_footer(frame, footer, app, show_tree);
 }
 
@@ -113,7 +127,7 @@ fn panel(title: impl Into<Line<'static>>, background: Color) -> Block<'static> {
         .title_style(Style::new().fg(CREAM).bold())
 }
 
-fn draw_banner(frame: &mut Frame, area: Rect) {
+fn draw_banner(frame: &mut Frame, area: Rect, app: &App) {
     let banner = panel("", CRANBERRY)
         .border_style(Style::new().fg(RED))
         .padding(Padding::horizontal(1));
@@ -121,6 +135,7 @@ fn draw_banner(frame: &mut Frame, area: Rect) {
     frame.render_widget(banner, area);
 
     if area.height == 3 {
+        draw_snow(frame, inside, app);
         let heading = Line::from(vec![
             "* ".fg(GOLD),
             "The Workshop Rewrite".fg(CREAM).bold(),
@@ -130,8 +145,8 @@ fn draw_banner(frame: &mut Frame, area: Rect) {
         return;
     }
 
-    let [copy, cabin_area] =
-        Layout::horizontal([Constraint::Fill(1), Constraint::Length(33)]).areas(inside);
+    let [copy, sky] =
+        Layout::horizontal([Constraint::Length(36), Constraint::Fill(1)]).areas(inside);
     let heading = Paragraph::new(vec![
         Line::default(),
         Line::from("W O M E N   I N   R U S T".fg(GOLD).bold()),
@@ -141,17 +156,15 @@ fn draw_banner(frame: &mut Frame, area: Rect) {
     .block(Block::new().padding(Padding::horizontal(2)));
     frame.render_widget(heading, copy);
 
-    let cabin = CABIN.map(|row| {
-        Line::from_iter(row.chars().map(|cell| {
-            let color = match cell {
-                '*' | '=' => GOLD,
-                '.' | '~' => SNOW,
-                _ => CREAM,
-            };
-            Span::styled(cell.to_string(), Style::new().fg(color))
-        }))
+    draw_snow(frame, sky, app);
+    draw_art(frame, sky.right() - CABIN_WIDTH, sky.y, &CABIN, |cell| {
+        let color = match cell {
+            '=' => GOLD,
+            '~' => SNOW,
+            _ => CREAM,
+        };
+        (cell, color)
     });
-    frame.render_widget(Paragraph::new(cabin.to_vec()), cabin_area);
 }
 
 fn draw_progress(frame: &mut Frame, area: Rect, app: &App) {
@@ -254,46 +267,73 @@ fn draw_tree(frame: &mut Frame, area: Rect, app: &App) {
     let sky = tree.inner(area);
     frame.render_widget(tree, area);
 
-    let margin = (sky.width - TREE_WIDTH) / 2;
-    let tree_x = sky.x + margin;
+    let tree_x = sky.x + (sky.width - TREE_WIDTH) / 2;
     let tree_y = sky.y + (sky.height - TREE.len() as u16) / 2;
     let complete = app.progress.count(Status::Complete) == CHAPTERS.len();
 
-    if app.snow {
-        for (index, flake) in ["*", ".", "+", ".", ".", "*", ".", "+"].iter().enumerate() {
-            let drift = ((index + app.snow_frame / 3) % usize::from(margin)) as u16;
-            let x = if index % 2 == 0 {
-                sky.x + drift
-            } else {
-                sky.right() - 1 - drift
-            };
-            let y = sky.y + ((index * 5 + app.snow_frame) % usize::from(sky.height)) as u16;
-            frame
-                .buffer_mut()
-                .set_string(x, y, flake, Style::new().fg(SNOW));
+    draw_snow(frame, sky, app);
+    draw_art(frame, tree_x, tree_y, &TREE, |cell| match cell {
+        'a'..='l' => {
+            let index = (cell as u8 - b'a') as usize;
+            match app.progress.status(index) {
+                Status::ToDo => ('.', MUTED),
+                Status::InProgress => ('+', GOLD),
+                Status::Complete => ('o', [RED, GOLD, CREAM][index % 3]),
+            }
         }
-    }
+        '*' if complete => (cell, GOLD),
+        '*' => (cell, SNOW),
+        '~' => (cell, GOLD),
+        '+' | '-' => (cell, RED),
+        _ => (cell, MINT),
+    });
+}
 
-    for (row, art) in TREE.iter().enumerate() {
-        for (column, cell) in art.chars().enumerate().filter(|&(_, cell)| cell != ' ') {
-            let (symbol, color) = match cell {
-                'a'..='l' => {
-                    let index = (cell as u8 - b'a') as usize;
-                    match app.progress.status(index) {
-                        Status::ToDo => ('.', MUTED),
-                        Status::InProgress => ('+', GOLD),
-                        Status::Complete => ('o', [RED, GOLD, CREAM][index % 3]),
-                    }
-                }
-                '*' if complete => (cell, GOLD),
-                '*' => (cell, SNOW),
-                '~' => (cell, GOLD),
-                '+' | '-' => (cell, RED),
-                _ => (cell, MINT),
-            };
+fn draw_snow(frame: &mut Frame, sky: Rect, app: &App) {
+    if !app.snow || sky.width == 0 || sky.height == 0 {
+        return;
+    }
+    let width = usize::from(sky.width);
+    let height = usize::from(sky.height);
+    let count = (width * height).div_ceil(17).clamp(2, 42);
+    for index in 0..count {
+        let (flake, color, ticks_per_row) = match index % 6 {
+            0 => ("*", FROST, 2),
+            1 | 4 => ("+", SNOW, 3),
+            _ => (".", BORDER, 5),
+        };
+        let fall = app.snow_frame / ticks_per_row;
+        // Stagger the starts and let each flake drift as it falls.
+        let y = (index * 7 + index * index * 3 + usize::from(sky.x) + fall) % (height + 2);
+        if y >= height {
+            continue;
+        }
+        let x = (index * 29 + index * index * 13 + fall / 4) % width;
+        frame.buffer_mut().set_string(
+            sky.x + x as u16,
+            sky.y + y as u16,
+            flake,
+            Style::new().fg(color),
+        );
+    }
+}
+
+fn draw_art(
+    frame: &mut Frame,
+    x: u16,
+    y: u16,
+    art: &[&str],
+    style: impl Fn(char) -> (char, Color),
+) {
+    for (row, line) in art.iter().enumerate() {
+        // Keep the sky outside the drawing and cover any flakes behind it.
+        let drawing = line.trim_start_matches(' ');
+        let indent = (line.len() - drawing.len()) as u16;
+        for (column, cell) in drawing.chars().enumerate() {
+            let (symbol, color) = style(cell);
             frame.buffer_mut().set_string(
-                tree_x + column as u16,
-                tree_y + row as u16,
+                x + indent + column as u16,
+                y + row as u16,
                 symbol.encode_utf8(&mut [0; 4]),
                 Style::new().fg(color),
             );
@@ -308,22 +348,24 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App, show_tree: bool) {
         "Space".fg(GOLD),
         " Status  ".fg(MUTED),
     ];
-    if show_tree {
-        controls.push("s".fg(GOLD));
-        controls.push(
-            (if app.snow {
-                " Snow on   "
-            } else {
-                " Snow off   "
-            })
-            .fg(MUTED),
-        );
+    let snow_control = [
+        "s".fg(GOLD),
+        (if app.snow { " Snow on" } else { " Snow off" }).fg(MUTED),
+    ];
+    let snow_fits_inline = area.width >= 42;
+    if snow_fits_inline {
+        controls.extend(snow_control.clone());
+        controls.push(Span::raw("  "));
     }
     controls.push("q".fg(GOLD));
     controls.push(" Quit".fg(MUTED));
-    let message = app.save_error.as_deref().unwrap_or("");
+    let note = match app.save_error.as_deref() {
+        Some(message) => Line::from(message.fg(RED)),
+        None if !snow_fits_inline => Line::from_iter(snow_control),
+        None => Line::default(),
+    };
     frame.render_widget(
-        Paragraph::new(vec![Line::from(controls), Line::from(message.fg(RED))]).centered(),
+        Paragraph::new(vec![Line::from(controls), note]).centered(),
         area,
     );
 }
