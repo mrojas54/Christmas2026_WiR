@@ -389,6 +389,62 @@ mod tests {
         assert!(tiny.contains("q Quit"));
     }
 
+    #[test]
+    fn snow_falls_past_the_compact_ledger_and_can_be_hidden() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let initial = dashboard(&mut app, 44, 17);
+        let flakes = left_edge_flakes(&initial);
+        assert!(!flakes.is_empty());
+        assert!(initial.contains("Snow on"));
+
+        app.snow_frame += 2;
+        let later = left_edge_flakes(&dashboard(&mut app, 44, 17));
+        assert_ne!(flakes, later);
+        assert!(
+            flakes
+                .iter()
+                .any(|&(row, flake)| later.contains(&(row + 1, flake)))
+        );
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE));
+        let paused = dashboard(&mut app, 44, 17);
+        assert!(paused.contains("Snow off"));
+        assert!(left_edge_flakes(&paused).is_empty());
+        app.snow_frame += 8;
+        assert_eq!(dashboard(&mut app, 44, 17), paused);
+    }
+
+    #[test]
+    fn snow_animates_the_cabin_banner() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let initial = dashboard(&mut app, 110, 32);
+        app.snow_frame += 6;
+        let later = dashboard(&mut app, 110, 32);
+        assert_ne!(
+            initial.lines().take(7).collect::<Vec<_>>(),
+            later.lines().take(7).collect::<Vec<_>>()
+        );
+        for screen in [initial, later] {
+            assert!(screen.contains("12 Days of Rust progress tracker"));
+            assert!(screen.contains("| [=]  _  |"));
+        }
+    }
+
+    fn left_edge_flakes(screen: &str) -> Vec<(usize, char)> {
+        screen
+            .lines()
+            .enumerate()
+            .filter_map(|(row, line)| {
+                let flake = line.chars().next()?;
+                matches!(flake, '.' | '+' | '*').then_some((row, flake))
+            })
+            .collect()
+    }
+
     fn dashboard(app: &mut App, width: u16, height: u16) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| render(frame, app)).unwrap();
