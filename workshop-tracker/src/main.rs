@@ -1,3 +1,4 @@
+mod gifts;
 mod progress;
 mod ui;
 
@@ -14,13 +15,15 @@ use ratatui::{
 
 use progress::{DAY_COUNT, Progress, Status};
 
-const SNOW_INTERVAL: Duration = Duration::from_millis(120);
+const FRAME_INTERVAL: Duration = Duration::from_millis(120);
+const FRAMES_PER_GIFT: usize = 5;
 
 struct App {
     progress: Progress,
     selected_day: usize,
     snow: bool,
     snow_frame: usize,
+    opening_frame: Option<usize>,
     save_error: Option<String>,
 }
 
@@ -34,8 +37,23 @@ impl App {
             selected_day,
             snow: true,
             snow_frame: 0,
+            opening_frame: None,
             save_error: None,
         }
+    }
+
+    fn opening_day(&self) -> Option<usize> {
+        self.opening_frame.map(|frame| frame / FRAMES_PER_GIFT)
+    }
+
+    fn advance_animation(&mut self) {
+        if self.snow {
+            self.snow_frame = self.snow_frame.wrapping_add(1);
+        }
+        self.opening_frame = self
+            .opening_frame
+            .map(|frame| frame + 1)
+            .filter(|&frame| frame < FRAMES_PER_GIFT * DAY_COUNT);
     }
 
     fn handle_key(&mut self, key: KeyEvent) -> bool {
@@ -46,6 +64,14 @@ impl App {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return true,
+            KeyCode::Char('s') if key.kind == KeyEventKind::Press => self.snow = !self.snow,
+            _ if self.opening_frame.is_some() => {
+                if key.kind == KeyEventKind::Press
+                    && matches!(key.code, KeyCode::Enter | KeyCode::Char(' '))
+                {
+                    self.opening_frame = None;
+                }
+            }
             KeyCode::Left | KeyCode::Up | KeyCode::Char('k') => {
                 self.selected_day = day.saturating_sub(1);
             }
@@ -62,7 +88,6 @@ impl App {
                     .err()
                     .map(|error| format!("Couldn't save Day {:02}. {error}", day + 1));
             }
-            KeyCode::Char('s') if key.kind == KeyEventKind::Press => self.snow = !self.snow,
             _ => {}
         }
         false
@@ -78,19 +103,23 @@ fn main() -> io::Result<()> {
 }
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
-    let mut last_snow = Instant::now();
+    app.opening_frame = Some(0);
+    let mut last_tick = Instant::now();
     loop {
-        terminal.draw(|frame| ui::render(frame, app))?;
-        if !app.snow || event::poll(SNOW_INTERVAL.saturating_sub(last_snow.elapsed()))? {
+        let area = terminal.draw(|frame| ui::render(frame, app))?.area;
+        let animated = ui::fits(area) && (app.snow || app.opening_frame.is_some());
+        if !animated || event::poll(FRAME_INTERVAL.saturating_sub(last_tick.elapsed()))? {
             if let Event::Key(key) = event::read()? {
                 if app.handle_key(key) {
                     return Ok(());
                 }
             }
         }
-        if app.snow && last_snow.elapsed() >= SNOW_INTERVAL {
-            app.snow_frame = app.snow_frame.wrapping_add(1);
-            last_snow = Instant::now();
+        if last_tick.elapsed() >= FRAME_INTERVAL {
+            if animated {
+                app.advance_animation();
+            }
+            last_tick = Instant::now();
         }
     }
 }

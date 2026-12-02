@@ -8,11 +8,13 @@ use ratatui::{
 
 use crate::{
     App,
+    gifts::GIFTS,
     progress::{DAY_COUNT, Status},
 };
 
 const NIGHT: Color = Color::Rgb(8, 21, 24);
 const PANEL: Color = Color::Rgb(16, 38, 40);
+const CRANBERRY: Color = Color::Rgb(60, 27, 38);
 const BORDER: Color = Color::Rgb(72, 126, 119);
 const CREAM: Color = Color::Rgb(255, 241, 214);
 const GOLD: Color = Color::Rgb(255, 206, 117);
@@ -21,10 +23,14 @@ const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
 
+pub fn fits(area: Rect) -> bool {
+    area.width >= 30 && area.height >= 10
+}
+
 pub fn render(frame: &mut Frame, app: &App) {
     let full = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(NIGHT)), full);
-    if full.width < 30 || full.height < 10 {
+    if !fits(full) {
         frame.render_widget(
             Paragraph::new("Resize for progress\nq Quit")
                 .fg(CREAM)
@@ -34,21 +40,108 @@ pub fn render(frame: &mut Frame, app: &App) {
         return;
     }
 
-    let width = (full.width - 2).min(60);
+    let opening = app.opening_day();
+    let beside_progress = opening.is_none() && full.width >= 68;
+    let above_progress = opening.is_none() && !beside_progress && full.height >= 19;
+    let max_width = if opening.is_some() {
+        44
+    } else if beside_progress {
+        92
+    } else {
+        60
+    };
+    let width = (full.width - 2).min(max_width);
+    let height = if above_progress { 19 } else { 10 };
     let content = Rect::new(
         full.x + (full.width - width) / 2,
-        full.y + (full.height - 10) / 2,
+        full.y + (full.height - height) / 2,
         width,
-        10,
+        height,
     );
     draw_snow(frame, full, content, app);
-    let [card, footer] =
-        Layout::vertical([Constraint::Length(8), Constraint::Length(2)]).areas(content);
-    draw_dashboard(frame, card, app);
+    let [body, footer] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(2)]).areas(content);
+    if let Some(day) = opening {
+        draw_gift(frame, body, day);
+        draw_opening_footer(frame, footer, day);
+        return;
+    }
+
+    if beside_progress {
+        let [progress, _, gift] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+            Constraint::Length(30),
+        ])
+        .areas(body);
+        draw_dashboard(frame, progress, app, None);
+        draw_gift(frame, gift, app.selected_day);
+    } else if above_progress {
+        let [gift, _, progress] = Layout::vertical([
+            Constraint::Length(8),
+            Constraint::Length(1),
+            Constraint::Length(8),
+        ])
+        .areas(body);
+        draw_gift(frame, gift, app.selected_day);
+        draw_dashboard(frame, progress, app, None);
+    } else {
+        draw_dashboard(frame, body, app, Some(GIFTS[app.selected_day].miniature));
+    }
     draw_footer(frame, footer, app);
 }
 
-fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_gift(frame: &mut Frame, area: Rect, day: usize) {
+    let gift = &GIFTS[day];
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(RED))
+        .style(Style::new().bg(CRANBERRY))
+        .title(format!(" {} ", gift.name))
+        .title_style(Style::new().fg(CREAM).bold());
+    let inside = block.inner(area);
+    frame.render_widget(block, area);
+
+    let width = gift.art.iter().map(|row| row.len()).max().unwrap_or(0) as u16;
+    let height = gift.art.len() as u16;
+    let picture = Rect::new(
+        inside.x + inside.width.saturating_sub(width) / 2,
+        inside.y + inside.height.saturating_sub(height) / 2,
+        width.min(inside.width),
+        height.min(inside.height),
+    );
+    let base_color = if day == 4 { GOLD } else { CREAM };
+    let lines = gift
+        .art
+        .iter()
+        .map(|row| {
+            Line::from_iter(row.chars().map(|symbol| {
+                let color = match symbol {
+                    '@' | 'A' => MINT,
+                    'o' | '*' | '+' => GOLD,
+                    '~' => SNOW,
+                    '=' => RED,
+                    _ => base_color,
+                };
+                Span::styled(symbol.to_string(), Style::new().fg(color))
+            }))
+        })
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(lines), picture);
+}
+
+fn draw_opening_footer(frame: &mut Frame, area: Rect, day: usize) {
+    let day = Line::from(format!("Day {:02} of {DAY_COUNT}", day + 1).fg(GOLD).bold());
+    let keys = Line::from(vec![
+        "Space".fg(GOLD),
+        " Skip  ".fg(MUTED),
+        "q".fg(GOLD),
+        " Quit".fg(MUTED),
+    ]);
+    frame.render_widget(Paragraph::new(vec![day, keys]).centered(), area);
+}
+
+fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App, miniature: Option<&str>) {
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(Style::new().fg(BORDER))
@@ -57,7 +150,7 @@ fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App) {
         .title_style(Style::new().fg(CREAM).bold());
     let inside = block.inner(area);
     frame.render_widget(block, area);
-    let [bar, count, _, current, prior] = Layout::vertical([
+    let [bar, count, gift, current, prior] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -72,6 +165,9 @@ fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App) {
         Line::from(format!("{done}/{DAY_COUNT} complete").fg(MUTED)).centered(),
         count,
     );
+    if let Some(art) = miniature {
+        frame.render_widget(Line::from(art.fg(GOLD)).centered(), gift);
+    }
 
     let day = app.selected_day + 1;
     frame.render_widget(
