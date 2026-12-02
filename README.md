@@ -131,6 +131,8 @@ The tracker saves each change in `.workshop-progress/` at the repository root. W
 
 Each chapter has an ornament. Complete all twelve to light the star at the top. At 78 columns and 24 rows you'll see the tree, and at 28 rows you'll also see the snowy cabin.
 
+Snowfall starts automatically. Flakes drift past the cabin and tree in the full layout and fall along the edges in compact terminals. Press `s` to turn it off or back on.
+
 ## Reviewing each other's work
 
 The best part of this challenge is seeing how other people solve the same problem.
