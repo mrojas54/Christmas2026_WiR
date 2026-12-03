@@ -15,8 +15,9 @@
 //! ```text
 //! cargo test -p day-02
 //! ```
+use serde::{Serialize};
 
-#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Debug, Clone, PartialEq)]
 pub enum Behaviour {
     Nice,
     Naughty,
@@ -34,7 +35,7 @@ pub enum Gift {
 /// One child on the list.
 ///
 /// Young human eligible for a gift based on behavior
-#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Child {
     pub name: String,
     pub town: String,
@@ -88,6 +89,6 @@ impl Child {
 
     /// Save this child as JSON for the new system, using `serde_json`.
     pub fn to_json(&self) -> String {
-        todo!("turn {self:?} into JSON")
+        serde_json::to_string(self).unwrap()
     }
 }
