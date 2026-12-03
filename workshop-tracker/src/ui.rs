@@ -22,6 +22,7 @@ const MINT: Color = Color::Rgb(126, 221, 166);
 const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
+const FADED: Color = Color::Rgb(58, 92, 92);
 
 pub fn fits(viewport: Size) -> bool {
     viewport.width >= 30 && viewport.height >= 10
@@ -439,6 +440,137 @@ mod tests {
                 assert!(view.contains(title), "Day {day} title at width {width}");
             }
         }
+    }
+
+    const STAGES: [&str; 12] = [
+        "name and town",
+        "Child + Gift",
+        "present",
+        "loaded sleigh",
+        "delivery plan",
+        "manifest",
+        "proper errors",
+        "town report",
+        "wrapped gifts",
+        "sorted sacks",
+        "elves reading",
+        "letters online",
+    ];
+
+    #[test]
+    fn pipeline_lights_completed_stages_and_fades_the_rest() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        progress.set_status(1, Status::InProgress).unwrap();
+        let mut app = App::new(progress);
+        app.snow = false;
+
+        press(&mut app, KeyCode::Char('p'));
+        let view = dashboard(&app, 80, 24);
+        for stage in STAGES {
+            assert!(view.contains(stage), "{stage} at 80x24");
+        }
+        assert!(view.contains("#01"));
+        assert!(view.contains("+02"));
+        assert!(view.contains(".12"));
+
+        let buffer = render_buffer(&app, 80, 24);
+        let done = style_at(&buffer, "name and town");
+        let doing = style_at(&buffer, "Child + Gift");
+        let ahead = style_at(&buffer, "letters online");
+        assert_eq!(done.fg, Some(CREAM));
+        assert_eq!(doing.fg, Some(GOLD));
+        assert_eq!(ahead.fg, Some(FADED));
+
+        press(&mut app, KeyCode::Char('p'));
+        let back = dashboard(&app, 80, 24);
+        assert!(back.contains("1/12 complete"));
+        assert!(!back.contains("letters online"));
+    }
+
+    #[test]
+    fn pipeline_keeps_the_selected_day_visible_when_compact() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        app.snow = false;
+        let minimum = Size::new(30, 10);
+
+        let dashboard_view = dashboard(&app, minimum.width, minimum.height);
+        assert!(dashboard_view.contains("p Pipeline"));
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
+            minimum,
+        );
+        app.selected_day = 8;
+        let view = dashboard(&app, minimum.width, minimum.height);
+        assert!(view.contains(".09 ▶ wrapped gifts"));
+        assert!(view.contains("p Pipeline"));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE), minimum);
+        let view = dashboard(&app, minimum.width, minimum.height);
+        assert!(view.contains("+09 ▶ wrapped gifts"));
+        assert_eq!(
+            Progress::load(directory).unwrap().status(8),
+            Status::InProgress
+        );
+    }
+
+    #[test]
+    fn pipeline_fits_at_the_reviewed_widths() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.snow = false;
+        press(&mut app, KeyCode::Char('p'));
+
+        for (width, height) in [(78, 24), (32, 24), (32, 10)] {
+            for day in [0, 6, 11] {
+                app.selected_day = day;
+                let view = dashboard(&app, width, height);
+                assert!(
+                    view.contains(STAGES[day]),
+                    "Day {} stage at {width}x{height}",
+                    day + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pipeline_key_waits_for_the_opening() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.opening_frame = Some(0);
+
+        press(&mut app, KeyCode::Char('p'));
+        press(&mut app, KeyCode::Char(' '));
+        let view = dashboard(&app, 80, 24);
+        assert!(view.contains("0/12 complete"));
+        assert!(!view.contains("name and town"));
+    }
+
+    fn render_buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| render(frame, app)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn style_at(buffer: &ratatui::buffer::Buffer, text: &str) -> Style {
+        let area = buffer.area;
+        for y in area.top()..area.bottom() {
+            for x in area.left()..area.right() {
+                let matches = text.chars().enumerate().all(|(offset, symbol)| {
+                    let column = x + offset as u16;
+                    column < area.right()
+                        && buffer[(column, y)].symbol() == symbol.encode_utf8(&mut [0; 4])
+                });
+                if matches {
+                    return buffer[(x, y)].style();
+                }
+            }
+        }
+        panic!("{text} is not on screen");
     }
 
     fn press(app: &mut App, key: KeyCode) -> bool {
