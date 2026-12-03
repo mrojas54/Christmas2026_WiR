@@ -1,6 +1,6 @@
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Position, Rect, Size},
+    layout::{Constraint, Flex, Layout, Position, Rect, Size},
     style::{Color, Style, Stylize},
     text::{Line, Span},
     widgets::{Block, BorderType, Paragraph, Wrap},
@@ -23,6 +23,25 @@ const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
 const FADED: Color = Color::Rgb(58, 92, 92);
+
+// What each day's work produces, from the "The pipeline" diagrams in the day
+// READMEs. Days 7 and 9 to 12 have no diagram, so their labels come from the
+// next day's "Previously" line.
+const PIPELINE: [&str; DAY_COUNT] = [
+    "name and town",
+    "Child + Gift",
+    "present",
+    "loaded sleigh",
+    "delivery plan",
+    "manifest",
+    "proper errors",
+    "town report",
+    "wrapped gifts",
+    "sorted sacks",
+    "elves reading",
+    "letters online",
+];
+const STAGE_WIDTH: u16 = 20;
 
 pub fn fits(viewport: Size) -> bool {
     viewport.width >= 30 && viewport.height >= 10
@@ -68,7 +87,9 @@ pub fn render(frame: &mut Frame, app: &App) {
         return;
     }
 
-    if beside_progress {
+    if app.pipeline {
+        draw_pipeline(frame, body, app);
+    } else if beside_progress {
         let [progress, _, gift] = Layout::horizontal([
             Constraint::Fill(1),
             Constraint::Length(1),
@@ -220,17 +241,74 @@ fn draw_progress(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Line::from(meter).centered(), area);
 }
 
+fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(BORDER))
+        .style(Style::new().bg(PANEL))
+        .title(" Pipeline ")
+        .title_style(Style::new().fg(CREAM).bold());
+    let inside = block.inner(area);
+    frame.render_widget(block, area);
+
+    let half = DAY_COUNT / 2;
+    let columns = if inside.width >= STAGE_WIDTH * 2 + 3 {
+        vec![0..half, half..DAY_COUNT]
+    } else if usize::from(inside.height) >= DAY_COUNT {
+        vec![0..DAY_COUNT]
+    } else {
+        let start = app.selected_day / half * half;
+        vec![start..start + half]
+    };
+    let height = columns[0].len() as u16;
+    let [rows] = Layout::vertical([Constraint::Length(height)])
+        .flex(Flex::Center)
+        .areas(inside);
+    let areas = Layout::horizontal(vec![Constraint::Length(STAGE_WIDTH); columns.len()])
+        .flex(Flex::Center)
+        .spacing(3)
+        .split(rows);
+    for (days, column) in columns.into_iter().zip(areas.iter()) {
+        let lines = days.map(|day| stage_line(app, day)).collect::<Vec<_>>();
+        frame.render_widget(Paragraph::new(lines), *column);
+    }
+}
+
+fn stage_line(app: &App, day: usize) -> Line<'static> {
+    // A stage counts as reached once its day is marked complete.
+    let (marker, accent, label) = match app.progress.status(day) {
+        Status::Complete => ("#", MINT, Style::new().fg(CREAM).bold()),
+        Status::InProgress => ("+", GOLD, Style::new().fg(GOLD)),
+        Status::ToDo => (".", FADED, Style::new().fg(FADED)),
+    };
+    let line = Line::from(vec![
+        format!("{marker}{:02}", day + 1).fg(accent).bold(),
+        " ▶ ".fg(accent),
+        Span::styled(PIPELINE[day], label),
+    ]);
+    if day == app.selected_day {
+        line.reversed()
+    } else {
+        line
+    }
+}
+
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
-    let snow_control = ["s".fg(GOLD), " Snow".fg(MUTED)];
-    let snow_fits_inline = area.width >= 36;
+    let view_controls = [
+        "s".fg(GOLD),
+        " Snow  ".fg(MUTED),
+        "p".fg(GOLD),
+        " Pipeline".fg(MUTED),
+    ];
+    let views_fit_inline = area.width >= 48;
     let mut controls = vec![
         "←→".fg(GOLD),
         " Day  ".fg(MUTED),
         "Space".fg(GOLD),
         " Status  ".fg(MUTED),
     ];
-    if snow_fits_inline {
-        controls.extend(snow_control.clone());
+    if views_fit_inline {
+        controls.extend(view_controls.clone());
         controls.push(Span::raw("  "));
     }
     controls.extend(["q".fg(GOLD), " Quit".fg(MUTED)]);
@@ -239,7 +317,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
             Line::from(format!("Day {day:02} refreshed from disk").fg(GOLD))
         }
         Some(SaveFeedback::Error(error)) => Line::from(error.as_str().fg(RED)),
-        None if !snow_fits_inline => Line::from(snow_control.to_vec()),
+        None if !views_fit_inline => Line::from(view_controls.to_vec()),
         None => Line::default(),
     };
     frame.render_widget(

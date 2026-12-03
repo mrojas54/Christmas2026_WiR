@@ -28,6 +28,7 @@ struct App {
     progress: Progress,
     selected_day: usize,
     snow: bool,
+    pipeline: bool,
     snow_frame: usize,
     opening_frame: Option<usize>,
     save_feedback: Option<SaveFeedback>,
@@ -42,6 +43,7 @@ impl App {
             progress,
             selected_day,
             snow: true,
+            pipeline: false,
             snow_frame: 0,
             opening_frame: None,
             save_feedback: None,
@@ -78,6 +80,9 @@ impl App {
                 {
                     self.opening_frame = None;
                 }
+            }
+            KeyCode::Char('p') if key.kind == KeyEventKind::Press => {
+                self.pipeline = !self.pipeline;
             }
             KeyCode::Left | KeyCode::Up | KeyCode::Char('k') => {
                 self.selected_day = day.saturating_sub(1);
