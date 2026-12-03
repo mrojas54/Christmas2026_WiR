@@ -178,6 +178,36 @@ mod tests {
     }
 
     #[test]
+    fn simultaneous_saves_for_one_day_only_write_one_transition() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let mut left = Progress::load(directory.clone()).unwrap();
+        let mut right = Progress::load(directory.clone()).unwrap();
+        let start = std::sync::Barrier::new(2);
+
+        let outcomes = std::thread::scope(|scope| {
+            let left_save = scope.spawn(|| {
+                start.wait();
+                left.set_status(0, Status::InProgress).unwrap()
+            });
+            let right_save = scope.spawn(|| {
+                start.wait();
+                right.set_status(0, Status::Complete).unwrap()
+            });
+            (left_save.join().unwrap(), right_save.join().unwrap())
+        });
+
+        assert!(matches!(
+            outcomes,
+            (SaveOutcome::Saved, SaveOutcome::Refreshed)
+                | (SaveOutcome::Refreshed, SaveOutcome::Saved)
+        ));
+        let saved = Progress::load(directory).unwrap().status(0);
+        assert_eq!(left.status(0), saved);
+        assert_eq!(right.status(0), saved);
+    }
+
+    #[test]
     fn failed_save_leaves_the_visible_status_unchanged() {
         let temp = tempfile::tempdir().unwrap();
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();

@@ -399,6 +399,48 @@ mod tests {
         }
     }
 
+    #[test]
+    fn resize_view_does_not_accept_edit_keys() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        let small = Size::new(24, 7);
+        assert!(dashboard(&app, small.width, small.height).contains("Resize for progress"));
+
+        for key in [KeyCode::End, KeyCode::Enter, KeyCode::Char(' ')] {
+            assert!(!app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), small));
+        }
+        assert_eq!(app.selected_day, 0);
+        assert!(!directory.exists());
+        assert!(app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE), small));
+
+        let minimum = Size::new(30, 10);
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), minimum);
+        assert!(dashboard(&app, minimum.width, minimum.height).contains("[+...........]"));
+        assert_eq!(
+            Progress::load(directory).unwrap().status(0),
+            Status::InProgress
+        );
+    }
+
+    #[test]
+    fn gift_titles_fit_at_the_reviewed_widths() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        for width in [78, 32] {
+            for (day, title) in [
+                (2, "Two turtle doves"),
+                (7, "Seven swans a-swimming"),
+                (12, "Twelve drummers drumming"),
+            ] {
+                app.selected_day = day - 1;
+                let view = dashboard(&app, width, 24);
+                assert!(view.contains(title), "Day {day} title at width {width}");
+            }
+        }
+    }
+
     fn press(app: &mut App, key: KeyCode) -> bool {
         app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), Size::new(80, 24))
     }
