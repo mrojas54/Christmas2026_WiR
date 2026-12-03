@@ -135,7 +135,7 @@ The progress bar has one segment for each day and highlights the selected day. A
 
 The dashboard shows the selected day out of 12 and whether every earlier day is complete. Day 1 shows Yes because it has no earlier days.
 
-The pipeline view shows what each day's work produces, from a child's letter to letters arriving online. A stage lights up when its day is Complete, turns gold while In progress, and stays faded until then. It uses the same dot, plus, and hash as the progress bar, and highlights the selected day. Terminals narrower than 47 columns show it in one column: the whole pipeline when there are at least 19 rows, or the half that holds the selected day when there are fewer.
+The pipeline view shows what each day's work produces, from a child's letter to letters arriving online. A stage lights up when its day is Complete, turns gold while In progress, and stays dimmer until then. The bottom border of each panel names the view `p` switches to. It uses the same dot, plus, and hash as the progress bar, and highlights the selected day. Terminals narrower than 47 columns show it in one column: the whole pipeline when there are at least 19 rows, or the half that holds the selected day when there are fewer.
 
 The tracker saves each status change in `.workshop-progress/` at the repository root. It reopens on the first unfinished day, or Day 12 when all days are complete.
 
