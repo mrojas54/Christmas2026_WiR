@@ -559,7 +559,8 @@ mod tests {
         let ahead = style_at(&buffer, "letters online");
         assert_eq!(done.fg, Some(CREAM));
         assert_eq!(doing.fg, Some(GOLD));
-        assert_eq!(ahead.fg, Some(FADED));
+        assert_eq!(style_at(&buffer, ".12").fg, Some(FADED));
+        assert!(contrast(ahead.fg.unwrap(), PANEL) >= 4.5);
 
         press(&mut app, KeyCode::Char('p'));
         let back = dashboard(&app, 80, 24);
@@ -584,12 +585,12 @@ mod tests {
         app.selected_day = 8;
         let view = dashboard(&app, minimum.width, minimum.height);
         assert!(view.contains(".09 ▶ wrapped gifts"));
-        assert!(view.contains("p Pipeline"));
+        assert!(view.contains("p Dashboard"));
         let buffer = render_buffer(&app, minimum.width, minimum.height);
         let selected = style_at(&buffer, "wrapped gifts");
         assert!(selected.add_modifier.contains(Modifier::REVERSED));
         assert_eq!(selected.fg, Some(MUTED));
-        assert_eq!(style_at(&buffer, "sorted sacks").fg, Some(FADED));
+        assert_eq!(style_at(&buffer, ".10").fg, Some(FADED));
 
         app.handle_key(
             KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
@@ -634,6 +635,49 @@ mod tests {
         let view = dashboard(&app, 80, 24);
         assert!(view.contains("0/12 complete"));
         assert!(!view.contains("name and town"));
+    }
+
+    #[test]
+    fn view_key_stays_visible_during_save_feedback() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.snow = false;
+        let compact = Size::new(40, 10);
+        let feedback = [
+            || SaveFeedback::Refreshed(3),
+            || SaveFeedback::Error("Couldn't save Day 03. Permission denied".into()),
+        ];
+
+        for make in feedback {
+            app.pipeline = false;
+            app.save_feedback = Some(make());
+            let view = dashboard(&app, compact.width, compact.height);
+            assert!(view.contains("p Pipeline"));
+
+            app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE), compact);
+            app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), compact);
+            let view = dashboard(&app, compact.width, compact.height);
+            assert!(view.contains("p Dashboard"));
+        }
+    }
+
+    fn contrast(foreground: Color, background: Color) -> f64 {
+        let luminance = |color: Color| {
+            let Color::Rgb(red, green, blue) = color else {
+                panic!("{color:?} is not an RGB color");
+            };
+            let channel = |value: u8| {
+                let value = f64::from(value) / 255.0;
+                if value <= 0.04045 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+        };
+        let (a, b) = (luminance(foreground), luminance(background));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
     fn render_buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
