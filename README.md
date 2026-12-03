@@ -111,6 +111,33 @@ Day 1 has a short [introduction to how tests work](day-01/README.md).
 
 Day 12 is different: it's a project, with no tests. This is your opportunity to apply what you've learned in the previous days to a larger, more open-ended challenge and take it in a direction that interests you.
 
+## Workshop progress tracker
+
+This checkout pins Rust 1.100.1 in `rust-toolchain.toml`. Run the tracker from the repository root.
+
+```sh
+cargo run -p workshop-tracker
+```
+
+On launch, the tracker shows the twelve gifts from the Christmas song in order. The opening takes about seven seconds, then the dashboard shows the gift for the selected day. Compact terminals use a one-line drawing on the dashboard.
+
+| Keys | Action |
+| --- | --- |
+| `Space` or `Enter` during the opening | Skip to your progress |
+| `←` / `→`, `↑` / `↓`, or `k` / `j` | Select the previous or next day |
+| `Home` / `End` | Jump to the first or last day |
+| `Space` or `Enter` | Cycle through To do, In progress, and Complete |
+| `s` | Toggle snowfall |
+| `q`, `Esc`, or `Ctrl+C` | Quit |
+
+The progress bar has one segment for each day and highlights the selected day. A dot means To do, a plus means In progress, and a hash means Complete.
+
+The dashboard shows the selected day out of 12 and whether every earlier day is complete. Day 1 shows Yes because it has no earlier days.
+
+The tracker saves each status change in `.workshop-progress/` at the repository root. It reopens on the first unfinished day, or Day 12 when all days are complete.
+
+Progress editing needs a terminal at least 30 columns wide and 10 rows tall. If another tracker window changes the selected day, your next edit refreshes the dashboard. Press `Space` or `Enter` again to edit the refreshed status.
+
 ## Reviewing each other's work
 
 The best part of this challenge is seeing how other people solve the same problem.

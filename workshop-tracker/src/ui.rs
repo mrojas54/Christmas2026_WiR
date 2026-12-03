@@ -1,0 +1,460 @@
+use ratatui::{
+    Frame,
+    layout::{Constraint, Layout, Position, Rect, Size},
+    style::{Color, Style, Stylize},
+    text::{Line, Span},
+    widgets::{Block, BorderType, Paragraph, Wrap},
+};
+
+use crate::{
+    App, SaveFeedback,
+    gifts::GIFTS,
+    progress::{DAY_COUNT, Status},
+};
+
+const NIGHT: Color = Color::Rgb(8, 21, 24);
+const PANEL: Color = Color::Rgb(16, 38, 40);
+const CRANBERRY: Color = Color::Rgb(60, 27, 38);
+const BORDER: Color = Color::Rgb(72, 126, 119);
+const CREAM: Color = Color::Rgb(255, 241, 214);
+const GOLD: Color = Color::Rgb(255, 206, 117);
+const MINT: Color = Color::Rgb(126, 221, 166);
+const RED: Color = Color::Rgb(255, 136, 151);
+const MUTED: Color = Color::Rgb(167, 198, 191);
+const SNOW: Color = Color::Rgb(116, 167, 177);
+
+pub fn fits(viewport: Size) -> bool {
+    viewport.width >= 30 && viewport.height >= 10
+}
+
+pub fn render(frame: &mut Frame, app: &App) {
+    let full = frame.area();
+    frame.render_widget(Block::new().style(Style::new().bg(NIGHT)), full);
+    if !fits(full.as_size()) {
+        frame.render_widget(
+            Paragraph::new("Resize for progress\nq Quit")
+                .fg(CREAM)
+                .centered(),
+            full,
+        );
+        return;
+    }
+
+    let opening = app.opening_day();
+    let beside_progress = opening.is_none() && full.width >= 68;
+    let above_progress = opening.is_none() && !beside_progress && full.height >= 19;
+    let max_width = if opening.is_some() {
+        44
+    } else if beside_progress {
+        92
+    } else {
+        60
+    };
+    let width = (full.width - 2).min(max_width);
+    let height = if above_progress { 19 } else { 10 };
+    let content = Rect::new(
+        full.x + (full.width - width) / 2,
+        full.y + (full.height - height) / 2,
+        width,
+        height,
+    );
+    draw_snow(frame, full, content, app);
+    let [body, footer] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(2)]).areas(content);
+    if let Some(day) = opening {
+        draw_gift(frame, body, day);
+        draw_opening_footer(frame, footer, day);
+        return;
+    }
+
+    if beside_progress {
+        let [progress, _, gift] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+            Constraint::Length(30),
+        ])
+        .areas(body);
+        draw_dashboard(frame, progress, app, None);
+        draw_gift(frame, gift, app.selected_day);
+    } else if above_progress {
+        let [gift, _, progress] = Layout::vertical([
+            Constraint::Length(8),
+            Constraint::Length(1),
+            Constraint::Length(8),
+        ])
+        .areas(body);
+        draw_gift(frame, gift, app.selected_day);
+        draw_dashboard(frame, progress, app, None);
+    } else {
+        draw_dashboard(frame, body, app, Some(GIFTS[app.selected_day].miniature));
+    }
+    draw_footer(frame, footer, app);
+}
+
+fn draw_gift(frame: &mut Frame, area: Rect, day: usize) {
+    let gift = &GIFTS[day];
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(RED))
+        .style(Style::new().bg(CRANBERRY))
+        .title(format!(" {} ", gift.name))
+        .title_style(Style::new().fg(CREAM).bold());
+    let inside = block.inner(area);
+    frame.render_widget(block, area);
+
+    let width = gift.art.iter().map(|row| row.len()).max().unwrap_or(0) as u16;
+    let height = gift.art.len() as u16;
+    let picture = Rect::new(
+        inside.x + inside.width.saturating_sub(width) / 2,
+        inside.y + inside.height.saturating_sub(height) / 2,
+        width.min(inside.width),
+        height.min(inside.height),
+    );
+    let base_color = if day == 4 { GOLD } else { CREAM };
+    let lines = gift
+        .art
+        .iter()
+        .map(|row| {
+            Line::from_iter(row.chars().map(|symbol| {
+                let color = match symbol {
+                    '@' | 'A' => MINT,
+                    'o' | '*' | '+' => GOLD,
+                    '~' => SNOW,
+                    '=' => RED,
+                    _ => base_color,
+                };
+                Span::styled(symbol.to_string(), Style::new().fg(color))
+            }))
+        })
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(lines), picture);
+}
+
+fn draw_opening_footer(frame: &mut Frame, area: Rect, day: usize) {
+    let day = Line::from(format!("Day {:02} of {DAY_COUNT}", day + 1).fg(GOLD).bold());
+    let keys = Line::from(vec![
+        "Space".fg(GOLD),
+        " Skip  ".fg(MUTED),
+        "q".fg(GOLD),
+        " Quit".fg(MUTED),
+    ]);
+    frame.render_widget(Paragraph::new(vec![day, keys]).centered(), area);
+}
+
+fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App, miniature: Option<&str>) {
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(BORDER))
+        .style(Style::new().bg(PANEL))
+        .title(" Progress ")
+        .title_style(Style::new().fg(CREAM).bold());
+    let inside = block.inner(area);
+    frame.render_widget(block, area);
+    let [bar, count, gift, current, prior] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(2),
+    ])
+    .areas(inside);
+
+    draw_progress(frame, bar, app);
+    let done = app.progress.count(Status::Complete);
+    frame.render_widget(
+        Line::from(format!("{done}/{DAY_COUNT} complete").fg(MUTED)).centered(),
+        count,
+    );
+    if let Some(art) = miniature {
+        frame.render_widget(Line::from(art.fg(GOLD)).centered(), gift);
+    }
+
+    let day = app.selected_day + 1;
+    frame.render_widget(
+        Line::from(format!("Day {day:02} of {DAY_COUNT}").fg(CREAM).bold()).centered(),
+        current,
+    );
+
+    let result = if app.progress.earlier_days_complete(app.selected_day) {
+        "Yes".fg(MINT).bold()
+    } else {
+        "No".fg(RED).bold()
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            "All previous days complete  ".fg(MUTED),
+            result,
+        ]))
+        .centered()
+        .wrap(Wrap { trim: true }),
+        prior,
+    );
+}
+
+fn draw_progress(frame: &mut Frame, area: Rect, app: &App) {
+    let segment_width = match area.width {
+        49.. => 3,
+        37.. => 2,
+        _ => 1,
+    };
+    let mut meter = vec!["[".fg(MUTED)];
+    for day in 0..DAY_COUNT {
+        if segment_width > 1 && day > 0 {
+            meter.push(Span::raw(" "));
+        }
+        let (symbol, color) = match app.progress.status(day) {
+            Status::ToDo => (".", MUTED),
+            Status::InProgress => ("+", GOLD),
+            Status::Complete if day % 2 == 0 => ("#", RED),
+            Status::Complete => ("#", CREAM),
+        };
+        let segment = symbol.repeat(segment_width).fg(color).bold();
+        meter.push(if day == app.selected_day {
+            segment.reversed()
+        } else {
+            segment
+        });
+    }
+    meter.push("]".fg(MUTED));
+    frame.render_widget(Line::from(meter).centered(), area);
+}
+
+fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
+    let snow_control = ["s".fg(GOLD), " Snow".fg(MUTED)];
+    let snow_fits_inline = area.width >= 36;
+    let mut controls = vec![
+        "←→".fg(GOLD),
+        " Day  ".fg(MUTED),
+        "Space".fg(GOLD),
+        " Status  ".fg(MUTED),
+    ];
+    if snow_fits_inline {
+        controls.extend(snow_control.clone());
+        controls.push(Span::raw("  "));
+    }
+    controls.extend(["q".fg(GOLD), " Quit".fg(MUTED)]);
+    let note = match &app.save_feedback {
+        Some(SaveFeedback::Refreshed(day)) => {
+            Line::from(format!("Day {day:02} refreshed from disk").fg(GOLD))
+        }
+        Some(SaveFeedback::Error(error)) => Line::from(error.as_str().fg(RED)),
+        None if !snow_fits_inline => Line::from(snow_control.to_vec()),
+        None => Line::default(),
+    };
+    frame.render_widget(
+        Paragraph::new(vec![Line::from(controls), note]).centered(),
+        area,
+    );
+}
+
+fn draw_snow(frame: &mut Frame, area: Rect, content: Rect, app: &App) {
+    if !app.snow {
+        return;
+    }
+    let width = usize::from(area.width);
+    let height = usize::from(area.height);
+    let count = (width * height).div_ceil(105).clamp(2, 26);
+    for index in 0..count {
+        let (flake, color, ticks_per_row) = match index % 6 {
+            0 => ("*", SNOW, 2),
+            1 | 4 => ("+", BORDER, 3),
+            _ => (".", BORDER, 5),
+        };
+        let fall = app.snow_frame / ticks_per_row;
+        let y = (index * 7 + index * index * 3 + fall) % (height + 2);
+        if y >= height {
+            continue;
+        }
+        let x = (index * 29 + index * index * 13 + fall / 4) % width;
+        let point = Position::new(area.x + x as u16, area.y + y as u16);
+        if !content.contains(point) {
+            frame
+                .buffer_mut()
+                .set_string(point.x, point.y, flake, Style::new().fg(color));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::{
+        Terminal,
+        backend::TestBackend,
+        crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    };
+
+    use crate::progress::Progress;
+
+    use super::*;
+
+    #[test]
+    fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        progress.set_status(1, Status::InProgress).unwrap();
+        progress.set_status(3, Status::Complete).unwrap();
+        let mut app = App::new(progress);
+
+        let second = dashboard(&app, 80, 24);
+        assert!(second.contains("2/12 complete"));
+        assert!(second.contains("Day 02 of 12"));
+        assert!(second.contains("All previous days complete  Yes"));
+        assert!(!second.contains("Chapter ledger"));
+        assert!(!second.contains("Workshop story"));
+
+        press(&mut app, KeyCode::Down);
+        let third = dashboard(&app, 80, 24);
+        assert!(third.contains("Day 03 of 12"));
+        assert!(third.contains("All previous days complete  No"));
+
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Down);
+        let updated = dashboard(&app, 80, 24);
+        assert!(updated.contains("3/12 complete"));
+        assert!(updated.contains("Day 03 of 12"));
+        assert!(updated.contains("All previous days complete  Yes"));
+
+        press(&mut app, KeyCode::Down);
+        let fourth = dashboard(&app, 80, 24);
+        assert!(fourth.contains("Day 04 of 12"));
+        assert!(fourth.contains("All previous days complete  No"));
+    }
+
+    #[test]
+    fn day_one_has_no_previous_days() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let first = dashboard(&app, 80, 24);
+        assert!(first.contains("0/12 complete"));
+        assert!(first.contains("Day 01 of 12"));
+        assert!(first.contains("All previous days complete  Yes"));
+    }
+
+    #[test]
+    fn selecting_a_day_displays_its_gift() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        let first = dashboard(&app, 80, 24);
+        assert!(first.contains("Partridge in a pear tree"));
+        assert!(first.contains("(o>"));
+
+        press(&mut app, KeyCode::Right);
+        let second = dashboard(&app, 80, 24);
+        assert!(second.contains("Two turtle doves"));
+        assert!(second.contains("Day 02 of 12"));
+
+        press(&mut app, KeyCode::End);
+        let last = dashboard(&app, 80, 24);
+        assert!(last.contains("Twelve drummers drumming"));
+        assert!(last.contains("/[=]"));
+        assert!(last.contains("Day 12 of 12"));
+        assert!(last.contains("0/12 complete"));
+    }
+
+    #[test]
+    fn opening_shows_each_gift_before_resuming_the_saved_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        let mut app = App::new(progress);
+        app.snow = false;
+        app.opening_frame = Some(0);
+
+        for (day, gift) in GIFTS.iter().enumerate() {
+            let scene = dashboard(&app, 30, 10);
+            assert!(scene.contains(gift.name));
+            assert!(scene.contains(&format!("Day {:02} of 12", day + 1)));
+            for row in gift.art.iter().map(|row| row.trim_start()) {
+                assert!(scene.contains(row), "art for day {}", day + 1);
+            }
+            for _ in 0..crate::FRAMES_PER_GIFT {
+                assert_eq!(app.opening_day(), Some(day));
+                app.advance_animation();
+            }
+        }
+
+        assert_eq!(app.opening_day(), None);
+        let resumed = dashboard(&app, 80, 24);
+        assert!(resumed.contains("1/12 complete"));
+        assert!(resumed.contains("Day 02 of 12"));
+        assert!(resumed.contains("Two turtle doves"));
+    }
+
+    #[test]
+    fn skip_keys_do_not_edit_progress() {
+        let temp = tempfile::tempdir().unwrap();
+        let progress_directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(progress_directory.clone()).unwrap());
+
+        for skip in [KeyCode::Char(' '), KeyCode::Enter] {
+            app.opening_frame = Some(0);
+            assert!(!press(&mut app, skip));
+            assert_eq!(app.opening_day(), None);
+            assert_eq!(app.progress.status(0), Status::ToDo);
+            assert!(!progress_directory.exists());
+        }
+    }
+
+    #[test]
+    fn resize_view_does_not_accept_edit_keys() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        let small = Size::new(24, 7);
+        assert!(dashboard(&app, small.width, small.height).contains("Resize for progress"));
+
+        for key in [KeyCode::End, KeyCode::Enter, KeyCode::Char(' ')] {
+            assert!(!app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), small));
+        }
+        assert_eq!(app.selected_day, 0);
+        assert!(!directory.exists());
+        assert!(app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE), small));
+
+        let minimum = Size::new(30, 10);
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), minimum);
+        assert!(dashboard(&app, minimum.width, minimum.height).contains("[+...........]"));
+        assert_eq!(
+            Progress::load(directory).unwrap().status(0),
+            Status::InProgress
+        );
+    }
+
+    #[test]
+    fn gift_titles_fit_at_the_reviewed_widths() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+
+        for width in [78, 32] {
+            for (day, title) in [
+                (2, "Two turtle doves"),
+                (7, "Seven swans a-swimming"),
+                (12, "Twelve drummers drumming"),
+            ] {
+                app.selected_day = day - 1;
+                let view = dashboard(&app, width, 24);
+                assert!(view.contains(title), "Day {day} title at width {width}");
+            }
+        }
+    }
+
+    fn press(app: &mut App, key: KeyCode) -> bool {
+        app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), Size::new(80, 24))
+    }
+
+    fn dashboard(app: &App, width: u16, height: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| render(frame, app)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(usize::from(width))
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
