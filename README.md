@@ -136,6 +136,8 @@ The dashboard shows the selected day out of 12 and whether every earlier day is 
 
 The tracker saves each status change in `.workshop-progress/` at the repository root. It reopens on the first unfinished day, or Day 12 when all days are complete.
 
+Progress editing needs a terminal at least 30 columns wide and 10 rows tall. If another tracker window changes the selected day, your next edit refreshes the dashboard. Press `Space` or `Enter` again to edit the refreshed status.
+
 ## Reviewing each other's work
 
 The best part of this challenge is seeing how other people solve the same problem.
