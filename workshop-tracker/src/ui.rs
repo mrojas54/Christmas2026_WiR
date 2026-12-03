@@ -25,8 +25,8 @@ const SNOW: Color = Color::Rgb(116, 167, 177);
 const FADED: Color = Color::Rgb(58, 92, 92);
 
 // What each day's work produces, from the "The pipeline" diagrams in the day
-// READMEs. Days 7 and 9 to 12 have no diagram, so their labels come from the
-// next day's "Previously" line.
+// READMEs. Days 7 and 9 to 12 have no diagram: Day 7's label follows its title,
+// Days 9 to 11 follow the next day's "Previously" line, and Day 12 its own intro.
 const PIPELINE: [&str; DAY_COUNT] = [
     "name and town",
     "Child + Gift",
@@ -275,10 +275,13 @@ fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn stage_line(app: &App, day: usize) -> Line<'static> {
+    let selected = day == app.selected_day;
     // A stage counts as reached once its day is marked complete.
     let (marker, accent, label) = match app.progress.status(day) {
         Status::Complete => ("#", MINT, Style::new().fg(CREAM).bold()),
         Status::InProgress => ("+", GOLD, Style::new().fg(GOLD)),
+        // Reversed, a faded stage would be dark text on a dim bar.
+        Status::ToDo if selected => (".", MUTED, Style::new().fg(MUTED)),
         Status::ToDo => (".", FADED, Style::new().fg(FADED)),
     };
     let line = Line::from(vec![
@@ -286,11 +289,7 @@ fn stage_line(app: &App, day: usize) -> Line<'static> {
         " ▶ ".fg(accent),
         Span::styled(PIPELINE[day], label),
     ]);
-    if day == app.selected_day {
-        line.reversed()
-    } else {
-        line
-    }
+    if selected { line.reversed() } else { line }
 }
 
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
