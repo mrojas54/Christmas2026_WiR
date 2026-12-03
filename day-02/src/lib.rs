@@ -16,7 +16,7 @@
 //! cargo test -p day-02
 //! ```
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
 pub enum Behaviour {
     Nice,
     Naughty,
@@ -33,14 +33,22 @@ pub enum Gift {
 
 /// One child on the list.
 ///
-/// TODO: add three public fields: name, town, and behaviour
-#[derive(Debug, Clone, PartialEq)]
-pub struct Child {}
+/// Young human eligible for a gift based on behavior
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+pub struct Child {
+    pub name: String,
+    pub town: String,
+    pub behaviour: Behaviour,
+}
 
 impl Behaviour {
     /// Describe a behaviour in words, for the new list
     pub fn describe(&self) -> String {
-        todo!("describe {self:?}")
+        match self {
+            Behaviour::Nice => "nice".to_string(),
+            Behaviour::Naughty => "naughty".to_string(),
+            Behaviour::Complicated { reason } => format!("complicated: {reason}"),
+        }
     }
 }
 
@@ -49,12 +57,18 @@ impl Child {
     ///
     /// `name` and `town` come in as `&str`, but the struct stores `String`s.
     pub fn new(name: &str, town: &str, behaviour: Behaviour) -> Child {
-        todo!("make a child called {name} from {town} who is {behaviour:?}")
+        Child {
+            name: name.to_string(),
+            town: town.to_string(),
+            behaviour: behaviour,
+        }
     }
 
     /// The record from Day 1: `"name: {name}, town: {town}"`.
     pub fn record(&self) -> String {
-        todo!("make a record for {self:?}")
+        let name = &self.name;
+        let town = &self.town;
+        format!("name: {name}, town: {town}")
     }
 
     /// Juniper's gift rules:
@@ -65,7 +79,11 @@ impl Child {
     ///
     /// Use a `match` on `self.behaviour`.
     pub fn gift(&self) -> Gift {
-        todo!("choose a gift for {self:?}")
+        match self.behaviour {
+            Behaviour::Nice => Gift::Teddy,
+            Behaviour::Naughty => Gift::Socks,
+            Behaviour::Complicated { reason: _ } => Gift::Book,
+        }
     }
 
     /// Save this child as JSON for the new system, using `serde_json`.
