@@ -1,13 +1,13 @@
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Position, Rect},
+    layout::{Constraint, Layout, Position, Rect, Size},
     style::{Color, Style, Stylize},
     text::{Line, Span},
     widgets::{Block, BorderType, Paragraph, Wrap},
 };
 
 use crate::{
-    App,
+    App, SaveFeedback,
     gifts::GIFTS,
     progress::{DAY_COUNT, Status},
 };
@@ -23,14 +23,14 @@ const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
 
-pub fn fits(area: Rect) -> bool {
-    area.width >= 30 && area.height >= 10
+pub fn fits(viewport: Size) -> bool {
+    viewport.width >= 30 && viewport.height >= 10
 }
 
 pub fn render(frame: &mut Frame, app: &App) {
     let full = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(NIGHT)), full);
-    if !fits(full) {
+    if !fits(full.as_size()) {
         frame.render_widget(
             Paragraph::new("Resize for progress\nq Quit")
                 .fg(CREAM)
@@ -233,8 +233,11 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         controls.push(Span::raw("  "));
     }
     controls.extend(["q".fg(GOLD), " Quit".fg(MUTED)]);
-    let note = match app.save_error.as_deref() {
-        Some(error) => Line::from(error.fg(RED)),
+    let note = match &app.save_feedback {
+        Some(SaveFeedback::Refreshed(day)) => {
+            Line::from(format!("Day {day:02} refreshed from disk").fg(GOLD))
+        }
+        Some(SaveFeedback::Error(error)) => Line::from(error.as_str().fg(RED)),
         None if !snow_fits_inline => Line::from(snow_control.to_vec()),
         None => Line::default(),
     };
@@ -300,20 +303,20 @@ mod tests {
         assert!(!second.contains("Chapter ledger"));
         assert!(!second.contains("Workshop story"));
 
-        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Down);
         let third = dashboard(&app, 80, 24);
         assert!(third.contains("Day 03 of 12"));
         assert!(third.contains("All previous days complete  No"));
 
-        app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
-        app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
-        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Down);
         let updated = dashboard(&app, 80, 24);
         assert!(updated.contains("3/12 complete"));
         assert!(updated.contains("Day 03 of 12"));
         assert!(updated.contains("All previous days complete  Yes"));
 
-        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Down);
         let fourth = dashboard(&app, 80, 24);
         assert!(fourth.contains("Day 04 of 12"));
         assert!(fourth.contains("All previous days complete  No"));
@@ -339,12 +342,12 @@ mod tests {
         assert!(first.contains("Partridge in a pear tree"));
         assert!(first.contains("(o>"));
 
-        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Right);
         let second = dashboard(&app, 80, 24);
         assert!(second.contains("Two turtle doves"));
         assert!(second.contains("Day 02 of 12"));
 
-        app.handle_key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+        press(&mut app, KeyCode::End);
         let last = dashboard(&app, 80, 24);
         assert!(last.contains("Twelve drummers drumming"));
         assert!(last.contains("/[=]"));
@@ -389,11 +392,15 @@ mod tests {
 
         for skip in [KeyCode::Char(' '), KeyCode::Enter] {
             app.opening_frame = Some(0);
-            assert!(!app.handle_key(KeyEvent::new(skip, KeyModifiers::NONE)));
+            assert!(!press(&mut app, skip));
             assert_eq!(app.opening_day(), None);
             assert_eq!(app.progress.status(0), Status::ToDo);
             assert!(!progress_directory.exists());
         }
+    }
+
+    fn press(app: &mut App, key: KeyCode) -> bool {
+        app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), Size::new(80, 24))
     }
 
     fn dashboard(app: &App, width: u16, height: u16) -> String {

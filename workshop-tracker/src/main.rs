@@ -11,12 +11,18 @@ use std::{
 use ratatui::{
     DefaultTerminal,
     crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    layout::Size,
 };
 
-use progress::{DAY_COUNT, Progress, Status};
+use progress::{DAY_COUNT, Progress, SaveOutcome, Status};
 
 const FRAME_INTERVAL: Duration = Duration::from_millis(120);
 const FRAMES_PER_GIFT: usize = 5;
+
+enum SaveFeedback {
+    Refreshed(usize),
+    Error(String),
+}
 
 struct App {
     progress: Progress,
@@ -24,7 +30,7 @@ struct App {
     snow: bool,
     snow_frame: usize,
     opening_frame: Option<usize>,
-    save_error: Option<String>,
+    save_feedback: Option<SaveFeedback>,
 }
 
 impl App {
@@ -38,7 +44,7 @@ impl App {
             snow: true,
             snow_frame: 0,
             opening_frame: None,
-            save_error: None,
+            save_feedback: None,
         }
     }
 
@@ -56,7 +62,7 @@ impl App {
             .filter(|&frame| frame < FRAMES_PER_GIFT * DAY_COUNT);
     }
 
-    fn handle_key(&mut self, key: KeyEvent) -> bool {
+    fn handle_key(&mut self, key: KeyEvent, viewport: Size) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;
         }
@@ -64,6 +70,7 @@ impl App {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return true,
+            _ if !ui::fits(viewport) => {}
             KeyCode::Char('s') if key.kind == KeyEventKind::Press => self.snow = !self.snow,
             _ if self.opening_frame.is_some() => {
                 if key.kind == KeyEventKind::Press
@@ -82,11 +89,14 @@ impl App {
             KeyCode::End => self.selected_day = DAY_COUNT - 1,
             KeyCode::Enter | KeyCode::Char(' ') if key.kind == KeyEventKind::Press => {
                 let status = self.progress.status(day).next();
-                self.save_error = self
-                    .progress
-                    .set_status(day, status)
-                    .err()
-                    .map(|error| format!("Couldn't save Day {:02}. {error}", day + 1));
+                self.save_feedback = match self.progress.set_status(day, status) {
+                    Ok(SaveOutcome::Saved) => None,
+                    Ok(SaveOutcome::Refreshed) => Some(SaveFeedback::Refreshed(day + 1)),
+                    Err(error) => Some(SaveFeedback::Error(format!(
+                        "Couldn't save Day {:02}. {error}",
+                        day + 1
+                    ))),
+                };
             }
             _ => {}
         }
@@ -107,10 +117,10 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     let mut last_tick = Instant::now();
     loop {
         let area = terminal.draw(|frame| ui::render(frame, app))?.area;
-        let animated = ui::fits(area) && (app.snow || app.opening_frame.is_some());
+        let animated = ui::fits(area.as_size()) && (app.snow || app.opening_frame.is_some());
         if !animated || event::poll(FRAME_INTERVAL.saturating_sub(last_tick.elapsed()))? {
             if let Event::Key(key) = event::read()? {
-                if app.handle_key(key) {
+                if app.handle_key(key, terminal.size()?) {
                     return Ok(());
                 }
             }

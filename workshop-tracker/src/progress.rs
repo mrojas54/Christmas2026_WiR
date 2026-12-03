@@ -1,7 +1,7 @@
 use std::{
     fs,
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 pub const DAY_COUNT: usize = 12;
@@ -40,6 +40,12 @@ impl Status {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    Saved,
+    Refreshed,
+}
+
 #[derive(Debug)]
 pub struct Progress {
     directory: PathBuf,
@@ -48,26 +54,7 @@ pub struct Progress {
 
 impl Progress {
     pub fn load(directory: PathBuf) -> io::Result<Self> {
-        let mut statuses = [Status::ToDo; DAY_COUNT];
-        for (index, status) in statuses.iter_mut().enumerate() {
-            let path = directory.join(day_filename(index));
-            let record = match fs::read_to_string(&path) {
-                Ok(record) => record,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => {
-                    return Err(io::Error::new(
-                        error.kind(),
-                        format!("Reading {}: {error}", path.display()),
-                    ));
-                }
-            };
-            *status = Status::from_record(&record).ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("Unknown progress status in {}", path.display()),
-                )
-            })?;
-        }
+        let statuses = load_statuses(&directory)?;
         Ok(Self {
             directory,
             statuses,
@@ -91,16 +78,55 @@ impl Progress {
             .count()
     }
 
-    pub fn set_status(&mut self, day: usize, status: Status) -> io::Result<()> {
+    pub fn set_status(&mut self, day: usize, status: Status) -> io::Result<SaveOutcome> {
         fs::create_dir_all(&self.directory)?;
-        // Replace only this chapter's record so separate sessions can mark different days.
+        // Keep the lock on a separate file so replacing a day record cannot release it.
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.directory.join(".lock"))?;
+        fs4::FileExt::lock(&lock)?;
+
+        let mut saved = load_statuses(&self.directory)?;
+        if saved[day] != self.statuses[day] {
+            self.statuses = saved;
+            return Ok(SaveOutcome::Refreshed);
+        }
+
         let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
         writeln!(temp, "{}", status.record())?;
         temp.as_file().sync_all()?;
         temp.persist(self.directory.join(day_filename(day)))?;
-        self.statuses[day] = status;
-        Ok(())
+        saved[day] = status;
+        self.statuses = saved;
+        Ok(SaveOutcome::Saved)
     }
+}
+
+fn load_statuses(directory: &Path) -> io::Result<[Status; DAY_COUNT]> {
+    let mut statuses = [Status::ToDo; DAY_COUNT];
+    for (index, status) in statuses.iter_mut().enumerate() {
+        let path = directory.join(day_filename(index));
+        let record = match fs::read_to_string(&path) {
+            Ok(record) => record,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(io::Error::new(
+                    error.kind(),
+                    format!("Reading {}: {error}", path.display()),
+                ));
+            }
+        };
+        *status = Status::from_record(&record).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unknown progress status in {}", path.display()),
+            )
+        })?;
+    }
+    Ok(statuses)
 }
 
 fn day_filename(index: usize) -> String {
