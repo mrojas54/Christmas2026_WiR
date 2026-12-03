@@ -136,6 +136,22 @@ mod tests {
     }
 
     #[test]
+    fn stale_session_refreshes_instead_of_overwriting_a_newer_status() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let mut first = Progress::load(directory.clone()).unwrap();
+        let mut stale = Progress::load(directory.clone()).unwrap();
+
+        first.set_status(0, Status::Complete).unwrap();
+        assert_eq!(stale.status(0), Status::ToDo);
+        stale.set_status(0, Status::InProgress).unwrap();
+
+        let reopened = Progress::load(directory).unwrap();
+        assert_eq!(reopened.status(0), Status::Complete);
+        assert_eq!(stale.status(0), Status::Complete);
+    }
+
+    #[test]
     fn failed_save_leaves_the_visible_status_unchanged() {
         let temp = tempfile::tempdir().unwrap();
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
