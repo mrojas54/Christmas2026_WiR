@@ -360,6 +360,7 @@ mod tests {
         Terminal,
         backend::TestBackend,
         crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+        style::Modifier,
     };
 
     use crate::progress::Progress;
@@ -585,6 +586,11 @@ mod tests {
         let view = dashboard(&app, minimum.width, minimum.height);
         assert!(view.contains(".09 ▶ wrapped gifts"));
         assert!(view.contains("p Pipeline"));
+        let buffer = render_buffer(&app, minimum.width, minimum.height);
+        let selected = style_at(&buffer, "wrapped gifts");
+        assert!(selected.add_modifier.contains(Modifier::REVERSED));
+        assert_eq!(selected.fg, Some(MUTED));
+        assert_eq!(style_at(&buffer, "sorted sacks").fg, Some(FADED));
 
         app.handle_key(
             KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
