@@ -1,6 +1,6 @@
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Position, Rect, Size},
+    layout::{Constraint, Flex, Layout, Position, Rect, Size},
     style::{Color, Style, Stylize},
     text::{Line, Span},
     widgets::{Block, BorderType, Paragraph, Wrap},
@@ -22,6 +22,27 @@ const MINT: Color = Color::Rgb(126, 221, 166);
 const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
+const FADED: Color = Color::Rgb(58, 92, 92);
+const AHEAD: Color = Color::Rgb(110, 150, 145);
+
+// What each day's work produces, from the "The pipeline" diagrams in the day
+// READMEs. Days 7 and 9 to 12 have no diagram: Day 7's label follows its title,
+// Days 9 to 11 follow the next day's "Previously" line, and Day 12 its own intro.
+const PIPELINE: [&str; DAY_COUNT] = [
+    "name and town",
+    "Child + Gift",
+    "present",
+    "loaded sleigh",
+    "delivery plan",
+    "manifest",
+    "proper errors",
+    "town report",
+    "wrapped gifts",
+    "sorted sacks",
+    "elves reading",
+    "letters online",
+];
+const STAGE_WIDTH: u16 = 20;
 
 pub fn fits(viewport: Size) -> bool {
     viewport.width >= 30 && viewport.height >= 10
@@ -67,7 +88,9 @@ pub fn render(frame: &mut Frame, app: &App) {
         return;
     }
 
-    if beside_progress {
+    if app.pipeline {
+        draw_pipeline(frame, body, app);
+    } else if beside_progress {
         let [progress, _, gift] = Layout::horizontal([
             Constraint::Fill(1),
             Constraint::Length(1),
@@ -147,7 +170,8 @@ fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App, miniature: Option<&s
         .border_style(Style::new().fg(BORDER))
         .style(Style::new().bg(PANEL))
         .title(" Progress ")
-        .title_style(Style::new().fg(CREAM).bold());
+        .title_style(Style::new().fg(CREAM).bold())
+        .title_bottom(view_key("Pipeline"));
     let inside = block.inner(area);
     frame.render_widget(block, area);
     let [bar, count, gift, current, prior] = Layout::vertical([
@@ -219,6 +243,63 @@ fn draw_progress(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Line::from(meter).centered(), area);
 }
 
+fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(BORDER))
+        .style(Style::new().bg(PANEL))
+        .title(" Pipeline ")
+        .title_style(Style::new().fg(CREAM).bold())
+        .title_bottom(view_key("Dashboard"));
+    let inside = block.inner(area);
+    frame.render_widget(block, area);
+
+    let half = DAY_COUNT / 2;
+    let (starts, length) = if inside.width >= STAGE_WIDTH * 2 + 3 {
+        (vec![0, half], half)
+    } else if usize::from(inside.height) >= DAY_COUNT {
+        (vec![0], DAY_COUNT)
+    } else {
+        (vec![app.selected_day / half * half], half)
+    };
+    let [rows] = Layout::vertical([Constraint::Length(length as u16)])
+        .flex(Flex::Center)
+        .areas(inside);
+    let areas = Layout::horizontal(vec![Constraint::Length(STAGE_WIDTH); starts.len()])
+        .flex(Flex::Center)
+        .spacing(3)
+        .split(rows);
+    for (start, column) in starts.into_iter().zip(areas.iter()) {
+        let lines = (start..start + length)
+            .map(|day| stage_line(app, day))
+            .collect::<Vec<_>>();
+        frame.render_widget(Paragraph::new(lines), *column);
+    }
+}
+
+fn stage_line(app: &App, day: usize) -> Line<'static> {
+    let selected = day == app.selected_day;
+    // A stage counts as reached once its day is marked complete.
+    let (marker, accent, label) = match app.progress.status(day) {
+        Status::Complete => ("#", MINT, Style::new().fg(CREAM).bold()),
+        Status::InProgress => ("+", GOLD, Style::new().fg(GOLD)),
+        // Reversed, a faded stage would be dark text on a dim bar.
+        Status::ToDo if selected => (".", MUTED, Style::new().fg(MUTED)),
+        Status::ToDo => (".", FADED, Style::new().fg(AHEAD)),
+    };
+    let line = Line::from(vec![
+        format!("{marker}{:02}", day + 1).fg(accent).bold(),
+        " ▶ ".fg(accent),
+        Span::styled(PIPELINE[day], label),
+    ]);
+    if selected { line.reversed() } else { line }
+}
+
+// On the panel border, where save feedback in the footer cannot hide it.
+fn view_key(view: &str) -> Line<'static> {
+    Line::from(vec![" p".fg(GOLD), format!(" {view} ").fg(MUTED)]).right_aligned()
+}
+
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let snow_control = ["s".fg(GOLD), " Snow".fg(MUTED)];
     let snow_fits_inline = area.width >= 36;
@@ -281,6 +362,7 @@ mod tests {
         Terminal,
         backend::TestBackend,
         crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+        style::Modifier,
     };
 
     use crate::progress::Progress;
@@ -439,6 +521,192 @@ mod tests {
                 assert!(view.contains(title), "Day {day} title at width {width}");
             }
         }
+    }
+
+    const STAGES: [&str; 12] = [
+        "name and town",
+        "Child + Gift",
+        "present",
+        "loaded sleigh",
+        "delivery plan",
+        "manifest",
+        "proper errors",
+        "town report",
+        "wrapped gifts",
+        "sorted sacks",
+        "elves reading",
+        "letters online",
+    ];
+
+    #[test]
+    fn pipeline_lights_completed_stages_and_fades_the_rest() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        progress.set_status(1, Status::InProgress).unwrap();
+        let mut app = App::new(progress);
+        app.snow = false;
+
+        press(&mut app, KeyCode::Char('p'));
+        let view = dashboard(&app, 80, 24);
+        for stage in STAGES {
+            assert!(view.contains(stage), "{stage} at 80x24");
+        }
+        assert!(view.contains("#01"));
+        assert!(view.contains("+02"));
+        assert!(view.contains(".12"));
+
+        let buffer = render_buffer(&app, 80, 24);
+        let done = style_at(&buffer, "name and town");
+        let doing = style_at(&buffer, "Child + Gift");
+        let ahead = style_at(&buffer, "letters online");
+        assert_eq!(done.fg, Some(CREAM));
+        assert_eq!(doing.fg, Some(GOLD));
+        assert_eq!(style_at(&buffer, ".12").fg, Some(FADED));
+        assert!(contrast(ahead.fg.unwrap(), PANEL) >= 4.5);
+
+        press(&mut app, KeyCode::Char('p'));
+        let back = dashboard(&app, 80, 24);
+        assert!(back.contains("1/12 complete"));
+        assert!(!back.contains("letters online"));
+    }
+
+    #[test]
+    fn pipeline_keeps_the_selected_day_visible_when_compact() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        app.snow = false;
+        let minimum = Size::new(30, 10);
+
+        let dashboard_view = dashboard(&app, minimum.width, minimum.height);
+        assert!(dashboard_view.contains("p Pipeline"));
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
+            minimum,
+        );
+        app.selected_day = 8;
+        let view = dashboard(&app, minimum.width, minimum.height);
+        assert!(view.contains(".09 ▶ wrapped gifts"));
+        assert!(view.contains("p Dashboard"));
+        let buffer = render_buffer(&app, minimum.width, minimum.height);
+        let selected = style_at(&buffer, "wrapped gifts");
+        assert!(selected.add_modifier.contains(Modifier::REVERSED));
+        assert_eq!(selected.fg, Some(MUTED));
+        assert_eq!(style_at(&buffer, ".10").fg, Some(FADED));
+
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
+            minimum,
+        );
+        let view = dashboard(&app, minimum.width, minimum.height);
+        assert!(view.contains("+09 ▶ wrapped gifts"));
+        assert_eq!(
+            Progress::load(directory).unwrap().status(8),
+            Status::InProgress
+        );
+    }
+
+    #[test]
+    fn pipeline_fits_at_the_reviewed_widths() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.snow = false;
+        press(&mut app, KeyCode::Char('p'));
+
+        for (width, height) in [(78, 24), (32, 24), (32, 10)] {
+            for day in [0, 6, 11] {
+                app.selected_day = day;
+                let view = dashboard(&app, width, height);
+                assert!(
+                    view.contains(STAGES[day]),
+                    "Day {} stage at {width}x{height}",
+                    day + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pipeline_key_waits_for_the_opening() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.opening_frame = Some(0);
+
+        press(&mut app, KeyCode::Char('p'));
+        press(&mut app, KeyCode::Char(' '));
+        let view = dashboard(&app, 80, 24);
+        assert!(view.contains("0/12 complete"));
+        assert!(!view.contains("name and town"));
+    }
+
+    #[test]
+    fn view_key_stays_visible_during_save_feedback() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        app.snow = false;
+        let compact = Size::new(40, 10);
+        let feedback = [
+            || SaveFeedback::Refreshed(3),
+            || SaveFeedback::Error("Couldn't save Day 03. Permission denied".into()),
+        ];
+
+        for make in feedback {
+            app.pipeline = false;
+            app.save_feedback = Some(make());
+            let view = dashboard(&app, compact.width, compact.height);
+            assert!(view.contains("p Pipeline"));
+
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
+                compact,
+            );
+            app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), compact);
+            let view = dashboard(&app, compact.width, compact.height);
+            assert!(view.contains("p Dashboard"));
+        }
+    }
+
+    fn contrast(foreground: Color, background: Color) -> f64 {
+        let luminance = |color: Color| {
+            let Color::Rgb(red, green, blue) = color else {
+                panic!("{color:?} is not an RGB color");
+            };
+            let channel = |value: u8| {
+                let value = f64::from(value) / 255.0;
+                if value <= 0.04045 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+        };
+        let (a, b) = (luminance(foreground), luminance(background));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    fn render_buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| render(frame, app)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn style_at(buffer: &ratatui::buffer::Buffer, text: &str) -> Style {
+        let area = buffer.area;
+        for y in area.top()..area.bottom() {
+            for x in area.left()..area.right() {
+                let matches = text.chars().enumerate().all(|(offset, symbol)| {
+                    let column = x + offset as u16;
+                    column < area.right()
+                        && buffer[(column, y)].symbol() == symbol.encode_utf8(&mut [0; 4])
+                });
+                if matches {
+                    return buffer[(x, y)].style();
+                }
+            }
+        }
+        panic!("{text} is not on screen");
     }
 
     fn press(app: &mut App, key: KeyCode) -> bool {
