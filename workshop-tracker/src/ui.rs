@@ -23,6 +23,7 @@ const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
 const FADED: Color = Color::Rgb(58, 92, 92);
+const AHEAD: Color = Color::Rgb(110, 150, 145);
 
 // What each day's work produces, from the "The pipeline" diagrams in the day
 // READMEs. Days 7 and 9 to 12 have no diagram: Day 7's label follows its title,
@@ -169,7 +170,8 @@ fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App, miniature: Option<&s
         .border_style(Style::new().fg(BORDER))
         .style(Style::new().bg(PANEL))
         .title(" Progress ")
-        .title_style(Style::new().fg(CREAM).bold());
+        .title_style(Style::new().fg(CREAM).bold())
+        .title_bottom(view_key("Pipeline"));
     let inside = block.inner(area);
     frame.render_widget(block, area);
     let [bar, count, gift, current, prior] = Layout::vertical([
@@ -247,7 +249,8 @@ fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
         .border_style(Style::new().fg(BORDER))
         .style(Style::new().bg(PANEL))
         .title(" Pipeline ")
-        .title_style(Style::new().fg(CREAM).bold());
+        .title_style(Style::new().fg(CREAM).bold())
+        .title_bottom(view_key("Dashboard"));
     let inside = block.inner(area);
     frame.render_widget(block, area);
 
@@ -282,7 +285,7 @@ fn stage_line(app: &App, day: usize) -> Line<'static> {
         Status::InProgress => ("+", GOLD, Style::new().fg(GOLD)),
         // Reversed, a faded stage would be dark text on a dim bar.
         Status::ToDo if selected => (".", MUTED, Style::new().fg(MUTED)),
-        Status::ToDo => (".", FADED, Style::new().fg(FADED)),
+        Status::ToDo => (".", FADED, Style::new().fg(AHEAD)),
     };
     let line = Line::from(vec![
         format!("{marker}{:02}", day + 1).fg(accent).bold(),
@@ -292,22 +295,22 @@ fn stage_line(app: &App, day: usize) -> Line<'static> {
     if selected { line.reversed() } else { line }
 }
 
+// On the panel border, where save feedback in the footer cannot hide it.
+fn view_key(view: &str) -> Line<'static> {
+    Line::from(vec![" p".fg(GOLD), format!(" {view} ").fg(MUTED)]).right_aligned()
+}
+
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
-    let view_controls = [
-        "s".fg(GOLD),
-        " Snow  ".fg(MUTED),
-        "p".fg(GOLD),
-        " Pipeline".fg(MUTED),
-    ];
-    let views_fit_inline = area.width >= 48;
+    let snow_control = ["s".fg(GOLD), " Snow".fg(MUTED)];
+    let snow_fits_inline = area.width >= 36;
     let mut controls = vec![
         "←→".fg(GOLD),
         " Day  ".fg(MUTED),
         "Space".fg(GOLD),
         " Status  ".fg(MUTED),
     ];
-    if views_fit_inline {
-        controls.extend(view_controls.clone());
+    if snow_fits_inline {
+        controls.extend(snow_control.clone());
         controls.push(Span::raw("  "));
     }
     controls.extend(["q".fg(GOLD), " Quit".fg(MUTED)]);
@@ -316,7 +319,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
             Line::from(format!("Day {day:02} refreshed from disk").fg(GOLD))
         }
         Some(SaveFeedback::Error(error)) => Line::from(error.as_str().fg(RED)),
-        None if !views_fit_inline => Line::from(view_controls.to_vec()),
+        None if !snow_fits_inline => Line::from(snow_control.to_vec()),
         None => Line::default(),
     };
     frame.render_widget(
@@ -654,7 +657,10 @@ mod tests {
             let view = dashboard(&app, compact.width, compact.height);
             assert!(view.contains("p Pipeline"));
 
-            app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE), compact);
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
+                compact,
+            );
             app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), compact);
             let view = dashboard(&app, compact.width, compact.height);
             assert!(view.contains("p Dashboard"));
