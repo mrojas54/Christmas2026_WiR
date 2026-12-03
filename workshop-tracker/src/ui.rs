@@ -252,24 +252,24 @@ fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(block, area);
 
     let half = DAY_COUNT / 2;
-    let columns = if inside.width >= STAGE_WIDTH * 2 + 3 {
-        vec![0..half, half..DAY_COUNT]
+    let (starts, length) = if inside.width >= STAGE_WIDTH * 2 + 3 {
+        (vec![0, half], half)
     } else if usize::from(inside.height) >= DAY_COUNT {
-        vec![0..DAY_COUNT]
+        (vec![0], DAY_COUNT)
     } else {
-        let start = app.selected_day / half * half;
-        vec![start..start + half]
+        (vec![app.selected_day / half * half], half)
     };
-    let height = columns[0].len() as u16;
-    let [rows] = Layout::vertical([Constraint::Length(height)])
+    let [rows] = Layout::vertical([Constraint::Length(length as u16)])
         .flex(Flex::Center)
         .areas(inside);
-    let areas = Layout::horizontal(vec![Constraint::Length(STAGE_WIDTH); columns.len()])
+    let areas = Layout::horizontal(vec![Constraint::Length(STAGE_WIDTH); starts.len()])
         .flex(Flex::Center)
         .spacing(3)
         .split(rows);
-    for (days, column) in columns.into_iter().zip(areas.iter()) {
-        let lines = days.map(|day| stage_line(app, day)).collect::<Vec<_>>();
+    for (start, column) in starts.into_iter().zip(areas.iter()) {
+        let lines = (start..start + length)
+            .map(|day| stage_line(app, day))
+            .collect::<Vec<_>>();
         frame.render_widget(Paragraph::new(lines), *column);
     }
 }
@@ -586,7 +586,10 @@ mod tests {
         assert!(view.contains(".09 ▶ wrapped gifts"));
         assert!(view.contains("p Pipeline"));
 
-        app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE), minimum);
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
+            minimum,
+        );
         let view = dashboard(&app, minimum.width, minimum.height);
         assert!(view.contains("+09 ▶ wrapped gifts"));
         assert_eq!(
