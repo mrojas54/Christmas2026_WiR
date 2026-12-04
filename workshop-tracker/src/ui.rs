@@ -386,6 +386,7 @@ mod tests {
         progress.set_status(1, Status::InProgress).unwrap();
         progress.set_status(3, Status::Complete).unwrap();
         let mut app = App::new(progress, BEFORE_WORKSHOP);
+        press(&mut app, KeyCode::Char('p'));
 
         let second = dashboard(&app, 80, 24);
         assert!(second.contains("2/12 complete"));
@@ -416,10 +417,11 @@ mod tests {
     #[test]
     fn day_one_has_no_previous_days() {
         let temp = tempfile::tempdir().unwrap();
-        let app = App::new(
+        let mut app = App::new(
             Progress::load(temp.path().to_path_buf()).unwrap(),
             BEFORE_WORKSHOP,
         );
+        press(&mut app, KeyCode::Char('p'));
 
         let first = dashboard(&app, 80, 24);
         assert!(first.contains("0/12 complete"));
@@ -434,6 +436,7 @@ mod tests {
             Progress::load(temp.path().to_path_buf()).unwrap(),
             BEFORE_WORKSHOP,
         );
+        press(&mut app, KeyCode::Char('p'));
 
         let first = dashboard(&app, 80, 24);
         assert!(first.contains("Partridge in a pear tree"));
@@ -453,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_shows_each_gift_before_selecting_the_calendar_day() {
+    fn opening_shows_each_gift_then_highlights_the_calendar_day_in_pipeline() {
         let temp = tempfile::tempdir().unwrap();
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
         progress.set_status(0, Status::Complete).unwrap();
@@ -476,6 +479,13 @@ mod tests {
         }
 
         assert_eq!(app.opening_day(), None);
+        let pipeline = dashboard(&app, 80, 24);
+        assert!(pipeline.contains("p Dashboard"), "{pipeline}");
+        let buffer = render_buffer(&app, 80, 24);
+        let today = style_at(&buffer, "loaded sleigh");
+        assert!(today.add_modifier.contains(Modifier::REVERSED));
+
+        press(&mut app, KeyCode::Char('p'));
         let resumed = dashboard(&app, 80, 24);
         assert!(resumed.contains("2/12 complete"));
         assert!(resumed.contains("Day 04 of 12"), "{resumed}");
@@ -490,6 +500,7 @@ mod tests {
         progress.set_status(0, Status::Complete).unwrap();
         progress.set_status(1, Status::Complete).unwrap();
         let mut app = App::new(progress, DECEMBER_4);
+        press(&mut app, KeyCode::Char('p'));
 
         let today = dashboard(&app, 80, 24);
         assert!(today.contains("Day 04 of 12"));
@@ -513,7 +524,6 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().join("progress");
         let mut app = App::new(Progress::load(directory.clone()).unwrap(), DECEMBER_4);
-        press(&mut app, KeyCode::Char('p'));
 
         press(&mut app, KeyCode::Char('d'));
         assert_eq!(app.selected_day, 3);
@@ -567,13 +577,18 @@ mod tests {
             DECEMBER_4,
         );
 
+        let compact = Size::new(30, 10);
         for skip in [KeyCode::Char(' '), KeyCode::Enter] {
             app.opening_frame = Some(0);
-            assert!(!press(&mut app, skip));
+            assert!(!app.handle_key(KeyEvent::new(skip, KeyModifiers::NONE), compact));
             assert_eq!(app.opening_day(), None);
             assert_eq!(app.selected_day, 3);
             assert_eq!(app.progress.status(3), Status::ToDo);
             assert!(!progress_directory.exists());
+
+            let pipeline = render_buffer(&app, compact.width, compact.height);
+            let today = style_at(&pipeline, "loaded sleigh");
+            assert!(today.add_modifier.contains(Modifier::REVERSED));
         }
     }
 
@@ -594,7 +609,7 @@ mod tests {
 
         let minimum = Size::new(30, 10);
         app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), minimum);
-        assert!(dashboard(&app, minimum.width, minimum.height).contains("[+...........]"));
+        assert!(dashboard(&app, minimum.width, minimum.height).contains("+01 ▶ name and town"));
         assert_eq!(
             Progress::load(directory).unwrap().status(0),
             Status::InProgress
@@ -608,6 +623,7 @@ mod tests {
             Progress::load(temp.path().to_path_buf()).unwrap(),
             BEFORE_WORKSHOP,
         );
+        press(&mut app, KeyCode::Char('p'));
 
         for width in [78, 32] {
             for (day, title) in [
@@ -646,7 +662,6 @@ mod tests {
         let mut app = App::new(progress, BEFORE_WORKSHOP);
         app.snow = false;
 
-        press(&mut app, KeyCode::Char('p'));
         let view = dashboard(&app, 80, 24);
         for stage in STAGES {
             assert!(view.contains(stage), "{stage} at 80x24");
@@ -683,12 +698,6 @@ mod tests {
         app.snow = false;
         let minimum = Size::new(30, 10);
 
-        let dashboard_view = dashboard(&app, minimum.width, minimum.height);
-        assert!(dashboard_view.contains("p Pipeline"));
-        app.handle_key(
-            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
-            minimum,
-        );
         app.selected_day = 8;
         let view = dashboard(&app, minimum.width, minimum.height);
         assert!(view.contains(".09 ▶ wrapped gifts"));
@@ -724,7 +733,6 @@ mod tests {
             BEFORE_WORKSHOP,
         );
         app.snow = false;
-        press(&mut app, KeyCode::Char('p'));
 
         for (width, height) in [(78, 24), (32, 24), (32, 10)] {
             for day in [0, 6, 11] {
@@ -751,8 +759,8 @@ mod tests {
         press(&mut app, KeyCode::Char('p'));
         press(&mut app, KeyCode::Char(' '));
         let view = dashboard(&app, 80, 24);
-        assert!(view.contains("0/12 complete"));
-        assert!(!view.contains("name and town"));
+        assert!(view.contains("p Dashboard"));
+        assert!(view.contains(".01 ▶ name and town"));
     }
 
     #[test]
