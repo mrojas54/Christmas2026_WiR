@@ -478,6 +478,26 @@ mod tests {
     }
 
     #[test]
+    fn startup_day_respects_the_workshop_dates() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let mut progress = Progress::load(directory.clone()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+
+        for (month, day, expected) in [
+            (11, 30, 2),
+            (12, 1, 1),
+            (12, 12, 12),
+            (12, 13, 2),
+            (1, 4, 2),
+        ] {
+            let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let app = App::new(Progress::load(directory.clone()).unwrap(), date);
+            assert_eq!(app.selected_day + 1, expected, "{date}");
+        }
+    }
+
+    #[test]
     fn skip_keys_do_not_edit_progress() {
         let temp = tempfile::tempdir().unwrap();
         let progress_directory = temp.path().join("progress");
