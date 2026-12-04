@@ -145,7 +145,7 @@ The progress bar and pipeline highlight the selected day. A dot (`.`) means To d
 | `p` | Switch between the dashboard and the pipeline |
 | `q`, `Esc`, or `Ctrl+C` | Quit |
 
-The tracker saves each status change in `.workshop-progress/` at the repository root. It reopens on the first unfinished day, or Day 12 when all days are complete.
+The tracker saves each status change in `.workshop-progress/` at the repository root. From December 1 through 12, it opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete.
 
 If another tracker window changes the status of the selected day, your next edit loads the saved status. Press `Space` or `Enter` again to change it.
 
