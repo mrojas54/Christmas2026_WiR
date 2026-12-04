@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chrono::{Local, NaiveDate};
 use ratatui::{
     DefaultTerminal,
     crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -35,7 +36,7 @@ struct App {
 }
 
 impl App {
-    fn new(progress: Progress) -> Self {
+    fn new(progress: Progress, _today: NaiveDate) -> Self {
         let selected_day = (0..DAY_COUNT)
             .find(|&index| progress.status(index) != Status::Complete)
             .unwrap_or(DAY_COUNT - 1);
@@ -110,7 +111,10 @@ impl App {
 }
 
 fn main() -> io::Result<()> {
-    let mut app = App::new(Progress::load(progress_directory()?)?);
+    let mut app = App::new(
+        Progress::load(progress_directory()?)?,
+        Local::now().date_naive(),
+    );
     let mut terminal = ratatui::try_init()?;
     let result = run(&mut terminal, &mut app);
     let restored = ratatui::try_restore();
