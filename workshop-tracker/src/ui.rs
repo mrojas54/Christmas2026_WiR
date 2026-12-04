@@ -22,7 +22,6 @@ const MINT: Color = Color::Rgb(126, 221, 166);
 const RED: Color = Color::Rgb(255, 136, 151);
 const MUTED: Color = Color::Rgb(167, 198, 191);
 const SNOW: Color = Color::Rgb(116, 167, 177);
-const FADED: Color = Color::Rgb(58, 92, 92);
 const AHEAD: Color = Color::Rgb(110, 150, 145);
 
 // What each day's work produces, from the "The pipeline" diagrams in the day
@@ -283,9 +282,9 @@ fn stage_line(app: &App, day: usize) -> Line<'static> {
     let (marker, accent, label) = match app.progress.status(day) {
         Status::Complete => ("#", MINT, Style::new().fg(CREAM).bold()),
         Status::InProgress => ("+", GOLD, Style::new().fg(GOLD)),
-        // Reversed, a faded stage would be dark text on a dim bar.
+        // Use a brighter background for the selected row after reversal.
         Status::ToDo if selected => (".", MUTED, Style::new().fg(MUTED)),
-        Status::ToDo => (".", FADED, Style::new().fg(AHEAD)),
+        Status::ToDo => (".", AHEAD, Style::new().fg(AHEAD)),
     };
     let line = Line::from(vec![
         format!("{marker}{:02}", day + 1).fg(accent).bold(),
