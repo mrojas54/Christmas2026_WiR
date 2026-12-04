@@ -121,13 +121,13 @@ cargo run -p workshop-tracker
 
 ### Gift opening and dashboard
 
-The opening plays the twelve gifts from “The Twelve Days of Christmas” in about seven seconds. The dashboard shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
+The opening plays the twelve gifts from “The Twelve Days of Christmas” in about seven seconds. The tracker then opens in Pipeline with the current workshop day highlighted. Press `p` for the dashboard, which shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
 
-![The twelve gifts play with falling snow, then the dashboard moves from Day 1 to later days.](workshop-tracker/demo/dashboard.gif)
+![The gift opening with falling snow and an example of moving through days in the dashboard.](workshop-tracker/demo/dashboard.gif)
 
 ### Delivery pipeline
 
-Press `p` to see what each day produces, from a name and town on Day 1 to letters arriving online on Day 12. The bottom border of each view shows where `p` takes you.
+The pipeline shows what each day produces, from a name and town on Day 1 to letters arriving online on Day 12. The bottom border of each view shows where `p` takes you.
 
 The progress bar and pipeline highlight the selected day. A dot (`.`) means To do, a plus (`+`) means In progress, and a hash (`#`) means Complete. In the pipeline, stages in progress are gold and completed stages have a green marker.
 
@@ -137,7 +137,7 @@ The progress bar and pipeline highlight the selected day. A dot (`.`) means To d
 
 | Keys | Action |
 | --- | --- |
-| `Space` or `Enter` during the opening | Skip to your progress |
+| `Space` or `Enter` during the opening | Skip to Pipeline |
 | `←` / `→`, `↑` / `↓`, or `k` / `j` | Select the previous or next day |
 | `Home` / `End` | Jump to the first or last day |
 | `d` | Switch between the day the tracker opened on and the highest-numbered day marked Complete |
