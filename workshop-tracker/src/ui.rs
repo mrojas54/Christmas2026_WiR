@@ -453,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_shows_each_gift_before_selecting_the_calendar_day() {
+    fn opening_shows_each_gift_then_highlights_the_calendar_day_in_pipeline() {
         let temp = tempfile::tempdir().unwrap();
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
         progress.set_status(0, Status::Complete).unwrap();
@@ -476,6 +476,13 @@ mod tests {
         }
 
         assert_eq!(app.opening_day(), None);
+        let pipeline = dashboard(&app, 80, 24);
+        assert!(pipeline.contains("p Dashboard"), "{pipeline}");
+        let buffer = render_buffer(&app, 80, 24);
+        let today = style_at(&buffer, "loaded sleigh");
+        assert!(today.add_modifier.contains(Modifier::REVERSED));
+
+        press(&mut app, KeyCode::Char('p'));
         let resumed = dashboard(&app, 80, 24);
         assert!(resumed.contains("2/12 complete"));
         assert!(resumed.contains("Day 04 of 12"), "{resumed}");
