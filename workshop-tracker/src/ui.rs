@@ -509,6 +509,36 @@ mod tests {
     }
 
     #[test]
+    fn pipeline_day_key_uses_the_highest_completed_day_after_edits() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("progress");
+        let mut app = App::new(Progress::load(directory.clone()).unwrap(), DECEMBER_4);
+        press(&mut app, KeyCode::Char('p'));
+
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(app.selected_day, 3);
+        assert!(!directory.exists());
+
+        app.progress.set_status(4, Status::Complete).unwrap();
+        app.progress.set_status(0, Status::Complete).unwrap();
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(app.selected_day, 4);
+        let pipeline = render_buffer(&app, 30, 10);
+        assert!(
+            style_at(&pipeline, PIPELINE[4])
+                .add_modifier
+                .contains(Modifier::REVERSED)
+        );
+
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(Progress::load(directory).unwrap().status(4), Status::ToDo);
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(app.selected_day, 0);
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(app.selected_day, 3);
+    }
+
+    #[test]
     fn startup_day_respects_the_workshop_dates() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().to_path_buf();
