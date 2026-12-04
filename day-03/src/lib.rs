@@ -8,9 +8,6 @@
 //! ```text
 //! cargo test -p day-03
 //! ```
-
-use std::fmt::format;
-
 pub mod fixes;
 
 /// What goes in the sack. The same gifts as Day 2.
