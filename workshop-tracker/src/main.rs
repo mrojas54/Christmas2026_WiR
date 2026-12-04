@@ -27,6 +27,7 @@ enum SaveFeedback {
 
 struct App {
     progress: Progress,
+    starting_day: usize,
     selected_day: usize,
     snow: bool,
     pipeline: bool,
@@ -38,7 +39,7 @@ struct App {
 impl App {
     fn new(progress: Progress, today: NaiveDate) -> Self {
         let day_of_month = today.day() as usize;
-        let selected_day = if today.month() == 12 && day_of_month <= DAY_COUNT {
+        let starting_day = if today.month() == 12 && day_of_month <= DAY_COUNT {
             day_of_month - 1
         } else {
             (0..DAY_COUNT)
@@ -47,7 +48,8 @@ impl App {
         };
         Self {
             progress,
-            selected_day,
+            starting_day,
+            selected_day: starting_day,
             snow: true,
             pipeline: false,
             snow_frame: 0,
@@ -89,6 +91,15 @@ impl App {
             }
             KeyCode::Char('p') if key.kind == KeyEventKind::Press => {
                 self.pipeline = !self.pipeline;
+            }
+            KeyCode::Char('d') if key.kind == KeyEventKind::Press => {
+                if let Some(last_completed) = self.progress.last_completed_day() {
+                    self.selected_day = if day == last_completed {
+                        self.starting_day
+                    } else {
+                        last_completed
+                    };
+                }
             }
             KeyCode::Left | KeyCode::Up | KeyCode::Char('k') => {
                 self.selected_day = day.saturating_sub(1);

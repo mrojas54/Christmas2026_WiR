@@ -170,7 +170,7 @@ fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App, miniature: Option<&s
         .style(Style::new().bg(PANEL))
         .title(" Progress ")
         .title_style(Style::new().fg(CREAM).bold())
-        .title_bottom(view_key("Pipeline"));
+        .title_bottom(view_keys("Pipeline"));
     let inside = block.inner(area);
     frame.render_widget(block, area);
     let [bar, count, gift, current, prior] = Layout::vertical([
@@ -249,7 +249,7 @@ fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
         .style(Style::new().bg(PANEL))
         .title(" Pipeline ")
         .title_style(Style::new().fg(CREAM).bold())
-        .title_bottom(view_key("Dashboard"));
+        .title_bottom(view_keys("Dashboard"));
     let inside = block.inner(area);
     frame.render_widget(block, area);
 
@@ -294,9 +294,15 @@ fn stage_line(app: &App, day: usize) -> Line<'static> {
     if selected { line.reversed() } else { line }
 }
 
-// On the panel border, where save feedback in the footer cannot hide it.
-fn view_key(view: &str) -> Line<'static> {
-    Line::from(vec![" p".fg(GOLD), format!(" {view} ").fg(MUTED)]).right_aligned()
+// On the panel border, where save feedback in the footer cannot hide them.
+fn view_keys(view: &str) -> Line<'static> {
+    Line::from(vec![
+        " d".fg(GOLD),
+        " Today/Done ".fg(MUTED),
+        "p".fg(GOLD),
+        format!(" {view} ").fg(MUTED),
+    ])
+    .right_aligned()
 }
 
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
