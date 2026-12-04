@@ -357,6 +357,7 @@ fn draw_snow(frame: &mut Frame, area: Rect, content: Rect, app: &App) {
 
 #[cfg(test)]
 mod tests {
+    use chrono::NaiveDate;
     use ratatui::{
         Terminal,
         backend::TestBackend,
@@ -368,6 +369,9 @@ mod tests {
 
     use super::*;
 
+    const BEFORE_WORKSHOP: NaiveDate = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+    const DECEMBER_4: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+
     #[test]
     fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
         let temp = tempfile::tempdir().unwrap();
@@ -375,7 +379,7 @@ mod tests {
         progress.set_status(0, Status::Complete).unwrap();
         progress.set_status(1, Status::InProgress).unwrap();
         progress.set_status(3, Status::Complete).unwrap();
-        let mut app = App::new(progress);
+        let mut app = App::new(progress, BEFORE_WORKSHOP);
 
         let second = dashboard(&app, 80, 24);
         assert!(second.contains("2/12 complete"));
@@ -406,7 +410,10 @@ mod tests {
     #[test]
     fn day_one_has_no_previous_days() {
         let temp = tempfile::tempdir().unwrap();
-        let app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        let app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
 
         let first = dashboard(&app, 80, 24);
         assert!(first.contains("0/12 complete"));
@@ -417,7 +424,10 @@ mod tests {
     #[test]
     fn selecting_a_day_displays_its_gift() {
         let temp = tempfile::tempdir().unwrap();
-        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
 
         let first = dashboard(&app, 80, 24);
         assert!(first.contains("Partridge in a pear tree"));
@@ -437,11 +447,12 @@ mod tests {
     }
 
     #[test]
-    fn opening_shows_each_gift_before_resuming_the_saved_day() {
+    fn opening_shows_each_gift_before_selecting_the_calendar_day() {
         let temp = tempfile::tempdir().unwrap();
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
         progress.set_status(0, Status::Complete).unwrap();
-        let mut app = App::new(progress);
+        progress.set_status(1, Status::Complete).unwrap();
+        let mut app = App::new(progress, DECEMBER_4);
         app.snow = false;
         app.opening_frame = Some(0);
 
@@ -460,22 +471,47 @@ mod tests {
 
         assert_eq!(app.opening_day(), None);
         let resumed = dashboard(&app, 80, 24);
-        assert!(resumed.contains("1/12 complete"));
-        assert!(resumed.contains("Day 02 of 12"));
-        assert!(resumed.contains("Two turtle doves"));
+        assert!(resumed.contains("2/12 complete"));
+        assert!(resumed.contains("Day 04 of 12"), "{resumed}");
+        assert!(resumed.contains("Four calling birds"));
+        assert!(resumed.contains("All previous days complete  No"));
+    }
+
+    #[test]
+    fn startup_day_respects_the_workshop_dates() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let mut progress = Progress::load(directory.clone()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+
+        for (month, day, expected) in [
+            (11, 30, 2),
+            (12, 1, 1),
+            (12, 12, 12),
+            (12, 13, 2),
+            (1, 4, 2),
+        ] {
+            let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let app = App::new(Progress::load(directory.clone()).unwrap(), date);
+            assert_eq!(app.selected_day + 1, expected, "{date}");
+        }
     }
 
     #[test]
     fn skip_keys_do_not_edit_progress() {
         let temp = tempfile::tempdir().unwrap();
         let progress_directory = temp.path().join("progress");
-        let mut app = App::new(Progress::load(progress_directory.clone()).unwrap());
+        let mut app = App::new(
+            Progress::load(progress_directory.clone()).unwrap(),
+            DECEMBER_4,
+        );
 
         for skip in [KeyCode::Char(' '), KeyCode::Enter] {
             app.opening_frame = Some(0);
             assert!(!press(&mut app, skip));
             assert_eq!(app.opening_day(), None);
-            assert_eq!(app.progress.status(0), Status::ToDo);
+            assert_eq!(app.selected_day, 3);
+            assert_eq!(app.progress.status(3), Status::ToDo);
             assert!(!progress_directory.exists());
         }
     }
@@ -484,7 +520,7 @@ mod tests {
     fn resize_view_does_not_accept_edit_keys() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().join("progress");
-        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        let mut app = App::new(Progress::load(directory.clone()).unwrap(), BEFORE_WORKSHOP);
         let small = Size::new(24, 7);
         assert!(dashboard(&app, small.width, small.height).contains("Resize for progress"));
 
@@ -507,7 +543,10 @@ mod tests {
     #[test]
     fn gift_titles_fit_at_the_reviewed_widths() {
         let temp = tempfile::tempdir().unwrap();
-        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
 
         for width in [78, 32] {
             for (day, title) in [
@@ -543,7 +582,7 @@ mod tests {
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
         progress.set_status(0, Status::Complete).unwrap();
         progress.set_status(1, Status::InProgress).unwrap();
-        let mut app = App::new(progress);
+        let mut app = App::new(progress, BEFORE_WORKSHOP);
         app.snow = false;
 
         press(&mut app, KeyCode::Char('p'));
@@ -579,7 +618,7 @@ mod tests {
     fn pipeline_keeps_the_selected_day_visible_when_compact() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().join("progress");
-        let mut app = App::new(Progress::load(directory.clone()).unwrap());
+        let mut app = App::new(Progress::load(directory.clone()).unwrap(), BEFORE_WORKSHOP);
         app.snow = false;
         let minimum = Size::new(30, 10);
 
@@ -619,7 +658,10 @@ mod tests {
     #[test]
     fn pipeline_fits_at_the_reviewed_widths() {
         let temp = tempfile::tempdir().unwrap();
-        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
         app.snow = false;
         press(&mut app, KeyCode::Char('p'));
 
@@ -639,7 +681,10 @@ mod tests {
     #[test]
     fn pipeline_key_waits_for_the_opening() {
         let temp = tempfile::tempdir().unwrap();
-        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
         app.opening_frame = Some(0);
 
         press(&mut app, KeyCode::Char('p'));
@@ -652,7 +697,10 @@ mod tests {
     #[test]
     fn view_key_stays_visible_during_save_feedback() {
         let temp = tempfile::tempdir().unwrap();
-        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap());
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
         app.snow = false;
         let compact = Size::new(40, 10);
         let feedback = [
