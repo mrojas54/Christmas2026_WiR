@@ -577,13 +577,18 @@ mod tests {
             DECEMBER_4,
         );
 
+        let compact = Size::new(30, 10);
         for skip in [KeyCode::Char(' '), KeyCode::Enter] {
             app.opening_frame = Some(0);
-            assert!(!press(&mut app, skip));
+            assert!(!app.handle_key(KeyEvent::new(skip, KeyModifiers::NONE), compact));
             assert_eq!(app.opening_day(), None);
             assert_eq!(app.selected_day, 3);
             assert_eq!(app.progress.status(3), Status::ToDo);
             assert!(!progress_directory.exists());
+
+            let pipeline = render_buffer(&app, compact.width, compact.height);
+            let today = style_at(&pipeline, "loaded sleigh");
+            assert!(today.add_modifier.contains(Modifier::REVERSED));
         }
     }
 
