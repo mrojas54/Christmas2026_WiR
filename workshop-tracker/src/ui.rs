@@ -478,6 +478,31 @@ mod tests {
     }
 
     #[test]
+    fn day_key_toggles_between_the_calendar_day_and_last_completed_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        progress.set_status(1, Status::Complete).unwrap();
+        let mut app = App::new(progress, DECEMBER_4);
+
+        let today = dashboard(&app, 80, 24);
+        assert!(today.contains("Day 04 of 12"));
+        assert!(today.contains("All previous days complete  No"));
+
+        press(&mut app, KeyCode::Char('d'));
+        let completed = dashboard(&app, 80, 24);
+        assert!(completed.contains("Day 02 of 12"), "{completed}");
+        assert!(completed.contains("2/12 complete"));
+        assert!(completed.contains("All previous days complete  Yes"));
+
+        press(&mut app, KeyCode::Char('d'));
+        let today = dashboard(&app, 80, 24);
+        assert!(today.contains("Day 04 of 12"), "{today}");
+        assert!(today.contains("2/12 complete"));
+        assert!(today.contains("All previous days complete  No"));
+    }
+
+    #[test]
     fn startup_day_respects_the_workshop_dates() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().to_path_buf();
@@ -695,14 +720,14 @@ mod tests {
     }
 
     #[test]
-    fn view_key_stays_visible_during_save_feedback() {
+    fn navigation_keys_stay_visible_during_save_feedback() {
         let temp = tempfile::tempdir().unwrap();
         let mut app = App::new(
             Progress::load(temp.path().to_path_buf()).unwrap(),
             BEFORE_WORKSHOP,
         );
         app.snow = false;
-        let compact = Size::new(40, 10);
+        let compact = Size::new(30, 10);
         let feedback = [
             || SaveFeedback::Refreshed(3),
             || SaveFeedback::Error("Couldn't save Day 03. Permission denied".into()),
@@ -713,6 +738,7 @@ mod tests {
             app.save_feedback = Some(make());
             let view = dashboard(&app, compact.width, compact.height);
             assert!(view.contains("p Pipeline"));
+            assert!(view.contains("d Today/Done"), "{view}");
 
             app.handle_key(
                 KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
@@ -721,6 +747,7 @@ mod tests {
             app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), compact);
             let view = dashboard(&app, compact.width, compact.height);
             assert!(view.contains("p Dashboard"));
+            assert!(view.contains("d Today/Done"), "{view}");
         }
     }
 
