@@ -562,7 +562,12 @@ mod tests {
         let ahead = style_at(&buffer, "letters online");
         assert_eq!(done.fg, Some(CREAM));
         assert_eq!(doing.fg, Some(GOLD));
-        assert_eq!(style_at(&buffer, ".12").fg, Some(FADED));
+        let marker = style_at(&buffer, ".07");
+        let marker_contrast = contrast(marker.fg.unwrap(), marker.bg.unwrap());
+        assert!(
+            marker_contrast >= 4.5,
+            "unselected .07 contrast was {marker_contrast:.2}:1"
+        );
         assert!(contrast(ahead.fg.unwrap(), PANEL) >= 4.5);
 
         press(&mut app, KeyCode::Char('p'));
@@ -593,7 +598,12 @@ mod tests {
         let selected = style_at(&buffer, "wrapped gifts");
         assert!(selected.add_modifier.contains(Modifier::REVERSED));
         assert_eq!(selected.fg, Some(MUTED));
-        assert_eq!(style_at(&buffer, ".10").fg, Some(FADED));
+        let marker = style_at(&buffer, ".10");
+        let marker_contrast = contrast(marker.fg.unwrap(), marker.bg.unwrap());
+        assert!(
+            marker_contrast >= 4.5,
+            "unselected .10 contrast was {marker_contrast:.2}:1 at 30x10"
+        );
 
         app.handle_key(
             KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
