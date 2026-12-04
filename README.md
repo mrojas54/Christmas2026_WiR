@@ -113,13 +113,27 @@ Day 12 is different: it's a project, with no tests. This is your opportunity to 
 
 ## Workshop progress tracker
 
-This checkout pins Rust 1.100.1 in `rust-toolchain.toml`. Run the tracker from the repository root.
+Run the tracker from the repository root. If you use `rustup`, it picks the version in [`rust-toolchain.toml`](rust-toolchain.toml).
 
 ```sh
 cargo run -p workshop-tracker
 ```
 
-On launch, the tracker shows the twelve gifts from the Christmas song in order. The opening takes about seven seconds, then the dashboard shows the gift for the selected day. Compact terminals use a one-line drawing on the dashboard.
+### Gift opening and dashboard
+
+The opening plays the twelve gifts from “The Twelve Days of Christmas” in about seven seconds. The dashboard shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
+
+![The twelve gifts play with falling snow, then the dashboard moves from Day 1 to later days.](workshop-tracker/demo/dashboard.gif)
+
+### Delivery pipeline
+
+Press `p` to see what each day produces, from a name and town on Day 1 to letters arriving online on Day 12. The bottom border of each view shows where `p` takes you.
+
+The progress bar and pipeline highlight the selected day. A dot (`.`) means To do, a plus (`+`) means In progress, and a hash (`#`) means Complete. In the pipeline, stages in progress are gold and completed stages have a green marker.
+
+![The pipeline shows all twelve stages and Day 3 changes from To do to In progress to Complete.](workshop-tracker/demo/pipeline.gif)
+
+### Controls and saving
 
 | Keys | Action |
 | --- | --- |
@@ -131,15 +145,11 @@ On launch, the tracker shows the twelve gifts from the Christmas song in order. 
 | `p` | Switch between the dashboard and the pipeline |
 | `q`, `Esc`, or `Ctrl+C` | Quit |
 
-The progress bar has one segment for each day and highlights the selected day. A dot means To do, a plus means In progress, and a hash means Complete.
-
-The dashboard shows the selected day out of 12 and whether every earlier day is complete. Day 1 shows Yes because it has no earlier days.
-
-The pipeline view shows what each day's work produces, from a child's letter to letters arriving online. A stage lights up when its day is Complete, turns gold while In progress, and stays dimmer until then. The bottom border of each panel names the view `p` switches to. It uses the same dot, plus, and hash as the progress bar, and highlights the selected day. Terminals narrower than 47 columns show it in one column: the whole pipeline when there are at least 19 rows, or the half that holds the selected day when there are fewer.
-
 The tracker saves each status change in `.workshop-progress/` at the repository root. It reopens on the first unfinished day, or Day 12 when all days are complete.
 
-Progress editing needs a terminal at least 30 columns wide and 10 rows tall. If another tracker window changes the selected day, your next edit refreshes the dashboard. Press `Space` or `Enter` again to edit the refreshed status.
+If another tracker window changes the status of the selected day, your next edit loads the saved status. Press `Space` or `Enter` again to change it.
+
+The tracker needs at least 30 columns and 10 rows to show and edit progress. The dashboard uses a one-line gift drawing when it has room for only one panel. Below 47 columns, the pipeline shows one column with all twelve stages if the terminal has at least 19 rows, or the half of the pipeline that contains the selected day if it has fewer.
 
 ## Reviewing each other's work
 
