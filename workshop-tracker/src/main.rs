@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{Local, NaiveDate};
+use chrono::{Datelike, Local, NaiveDate};
 use ratatui::{
     DefaultTerminal,
     crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -36,10 +36,15 @@ struct App {
 }
 
 impl App {
-    fn new(progress: Progress, _today: NaiveDate) -> Self {
-        let selected_day = (0..DAY_COUNT)
-            .find(|&index| progress.status(index) != Status::Complete)
-            .unwrap_or(DAY_COUNT - 1);
+    fn new(progress: Progress, today: NaiveDate) -> Self {
+        let day_of_month = today.day() as usize;
+        let selected_day = if today.month() == 12 && day_of_month <= DAY_COUNT {
+            day_of_month - 1
+        } else {
+            (0..DAY_COUNT)
+                .find(|&index| progress.status(index) != Status::Complete)
+                .unwrap_or(DAY_COUNT - 1)
+        };
         Self {
             progress,
             selected_day,
