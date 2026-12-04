@@ -163,6 +163,22 @@ fn test_capitalises_names_beyond_ascii() {
 }
 
 #[test]
+fn test_capitalises_a_char_that_uppercases_to_several_chars() {
+    // 'ß' uppercases to "SS", and the 'ﬁ' ligature uppercases to "FI".
+    let got = capitalise("ßA");
+    assert_eq!(got, "SSa", "Expected 'SSa' but got '{got}'");
+    let got = capitalise("ﬁona");
+    assert_eq!(got, "FIona", "Expected 'FIona' but got '{got}'");
+}
+
+#[test]
+fn test_lowercases_the_rest_with_unicode_rules() {
+    // Greek final sigma: the trailing 'Σ' should lowercase to 'ς', not 'σ'.
+    let got = capitalise("ΟΔΟΣ");
+    assert_eq!(got, "Οδος", "Expected 'Οδος' but got '{got}'");
+}
+
+#[test]
 fn test_capitalises_an_empty_word() {
     let got = capitalise("");
     assert_eq!(got, "", "An empty word should stay empty, but got '{got}'");
