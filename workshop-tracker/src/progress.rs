@@ -65,6 +65,12 @@ impl Progress {
         self.statuses[day]
     }
 
+    pub fn last_completed_day(&self) -> Option<usize> {
+        self.statuses
+            .iter()
+            .rposition(|&status| status == Status::Complete)
+    }
+
     pub fn earlier_days_complete(&self, day: usize) -> bool {
         self.statuses[..day]
             .iter()

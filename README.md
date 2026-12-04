@@ -140,12 +140,13 @@ The progress bar and pipeline highlight the selected day. A dot (`.`) means To d
 | `Space` or `Enter` during the opening | Skip to your progress |
 | `←` / `→`, `↑` / `↓`, or `k` / `j` | Select the previous or next day |
 | `Home` / `End` | Jump to the first or last day |
+| `d` | Switch between the day the tracker opened on and the highest-numbered day marked Complete |
 | `Space` or `Enter` | Cycle through To do, In progress, and Complete |
 | `s` | Toggle snowfall |
 | `p` | Switch between the dashboard and the pipeline |
 | `q`, `Esc`, or `Ctrl+C` | Quit |
 
-The tracker saves each status change in `.workshop-progress/` at the repository root. From December 1 through 12, it opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete.
+The tracker saves each status change in `.workshop-progress/` at the repository root. From December 1 through 12, it opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete. With no completed days, `d` keeps the day you're viewing selected.
 
 If another tracker window changes the status of the selected day, your next edit loads the saved status. Press `Space` or `Enter` again to change it.
 
