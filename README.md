@@ -113,7 +113,7 @@ Day 12 is different: it's a project, with no tests. This is your opportunity to 
 
 ## Workshop progress tracker
 
-This checkout pins Rust 1.100.1 in `rust-toolchain.toml`. Run the tracker from the repository root.
+Run the tracker from the repository root. It is not part of the default build, so `cargo test` and `cargo build` from the root only cover the twelve days.
 
 ```sh
 cargo run -p workshop-tracker
