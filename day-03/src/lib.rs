@@ -8,7 +8,6 @@
 //! ```text
 //! cargo test -p day-03
 //! ```
-
 pub mod fixes;
 
 /// What goes in the sack. The same gifts as Day 2.
@@ -90,20 +89,26 @@ pub struct SleighKey {
 /// Describe the sleigh without changing it:
 /// `"{reindeer} is carrying {n} presents"`.
 pub fn inspect_sleigh(sleigh: &Sleigh) -> String {
-    todo!("inspect {}'s sleigh", sleigh.reindeer)
+    let reindeer = &sleigh.reindeer;
+    let present_count = sleigh.presents.len();
+    format!("{reindeer} is carrying {present_count} presents")
 }
 
 /// Put a present on the sleigh.
 pub fn load_present(sleigh: &mut Sleigh, present: Present) {
-    todo!("load {present:?} onto {}'s sleigh", sleigh.reindeer)
+    sleigh.presents.push(present);
 }
 
 /// Send the sleigh off: `"{reindeer} has left with {n} presents"`.
 pub fn dispatch_sleigh(sleigh: Sleigh) -> String {
-    todo!("dispatch {}'s sleigh", sleigh.reindeer)
+    let reindeer = sleigh.reindeer;
+    let present_count = sleigh.presents.len();
+    format!("{reindeer} has left with {present_count} presents")
 }
 
 /// Hand the one-and-only sleigh key to someone new, and give it back.
 pub fn hand_over_key(key: SleighKey, new_holder: &str) -> SleighKey {
-    todo!("hand the key from {} to {new_holder}", key.holder)
+    let mut new_key = key;
+    new_key.holder = new_holder.to_string();
+    new_key
 }
