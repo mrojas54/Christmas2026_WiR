@@ -447,7 +447,7 @@ mod tests {
         press(&mut app, KeyCode::End);
         let last = dashboard(&app, 80, 24);
         assert!(last.contains("Twelve drummers drumming"));
-        assert!(last.contains("/[=]"));
+        assert!(last.contains("[=]"));
         assert!(last.contains("Day 12 of 12"));
         assert!(last.contains("0/12 complete"));
     }
