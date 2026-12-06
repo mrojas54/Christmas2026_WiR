@@ -51,7 +51,7 @@ impl App {
             starting_day,
             selected_day: starting_day,
             snow: true,
-            pipeline: false,
+            pipeline: true,
             snow_frame: 0,
             opening_frame: None,
             save_feedback: None,
