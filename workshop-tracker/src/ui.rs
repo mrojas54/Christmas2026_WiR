@@ -825,6 +825,52 @@ mod tests {
     }
 
     #[test]
+    fn resize_view_keeps_quit_visible_in_narrow_terminals() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
+
+        for (width, height) in [(18, 7), (20, 9)] {
+            let view = dashboard(&app, width, height);
+            assert!(view.contains("q Quit"), "{width}×{height}:\n{view}");
+        }
+    }
+
+    #[test]
+    fn snow_toggles_in_the_gutters_of_short_terminals() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
+        app.snow_frame = 16;
+
+        for (width, height) in [(80, 18), (30, 10)] {
+            let viewport = Size::new(width, height);
+            let has_flakes = |app: &App| {
+                let buffer = render_buffer(app, width, height);
+                (0..height).any(|y| {
+                    [0, width - 1]
+                        .iter()
+                        .any(|&x| matches!(buffer[(x, y)].symbol(), "*" | "+" | "."))
+                })
+            };
+            assert!(has_flakes(&app), "snow enabled at {width}×{height}");
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE),
+                viewport,
+            );
+            assert!(!has_flakes(&app), "snow disabled at {width}×{height}");
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE),
+                viewport,
+            );
+        }
+    }
+
+    #[test]
     fn gift_titles_fit_at_the_reviewed_widths() {
         let temp = tempfile::tempdir().unwrap();
         let mut app = App::new(
@@ -1012,6 +1058,29 @@ mod tests {
             let view = dashboard(&app, compact.width, compact.height);
             assert!(view.contains("p Dashboard"));
             assert!(view.contains("d Start/Done"), "{view}");
+        }
+    }
+
+    #[test]
+    fn save_error_keeps_its_cause_across_the_footer_breakpoint() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(
+            Progress::load(temp.path().to_path_buf()).unwrap(),
+            BEFORE_WORKSHOP,
+        );
+        app.save_feedback = Some(SaveFeedback::Error {
+            day: 1,
+            message: "Is a directory (os error 21)".into(),
+        });
+
+        for width in [61, 62, 68, 71, 72] {
+            let view = dashboard(&app, width, 24);
+            assert!(
+                view.contains("Couldn't save Day 01. Is a directory"),
+                "{width}×24:\n{view}"
+            );
+            assert!(view.contains("Space To do → In progress"));
+            assert!(view.contains("p Dashboard"));
         }
     }
 
