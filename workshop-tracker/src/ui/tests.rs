@@ -2,12 +2,19 @@ use chrono::NaiveDate;
 use ratatui::{
     Terminal,
     backend::TestBackend,
+    buffer::Buffer,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    layout::Size,
+    style::{Color, Style},
 };
 
-use crate::progress::Progress;
+use crate::{
+    App, SaveFeedback,
+    gifts::GIFTS,
+    progress::{Progress, Status},
+};
 
-use super::*;
+use super::{CREAM, SELECTION, render};
 
 const BEFORE_WORKSHOP: NaiveDate = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
 const DECEMBER_4: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
@@ -20,7 +27,7 @@ fn pipeline_explains_the_selected_day_and_its_next_action() {
     progress.set_status(1, Status::InProgress).unwrap();
     let app = App::new(progress, DECEMBER_4);
 
-    let view = dashboard(&app, 80, 24);
+    let view = screen_text(&app, 80, 24);
     assert!(view.contains("1/12 complete"), "{view}");
     assert!(view.contains("Day 04 · Today"), "{view}");
     assert!(view.contains("day-04/README.md"), "{view}");
@@ -40,7 +47,7 @@ fn compact_pipeline_confirms_a_save_and_shows_the_next_status() {
         app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), viewport);
     }
 
-    let view = dashboard(&app, viewport.width, viewport.height);
+    let view = screen_text(&app, viewport.width, viewport.height);
     assert!(view.contains("> 12  letters online"), "{view}");
     assert!(view.contains("Saved Day 12 · In progress"), "{view}");
     assert!(view.contains("Space In progress → Complete"), "{view}");
@@ -51,7 +58,7 @@ fn compact_pipeline_confirms_a_save_and_shows_the_next_status() {
     );
 
     app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE), viewport);
-    let view = dashboard(&app, viewport.width, viewport.height);
+    let view = screen_text(&app, viewport.width, viewport.height);
     assert!(view.contains("> 11  elves reading"), "{view}");
     assert!(view.contains("Changes save automatically"), "{view}");
 }
@@ -66,7 +73,7 @@ fn an_edit_from_another_window_explains_how_to_retry() {
     other_window.set_status(3, Status::InProgress).unwrap();
     press(&mut app, KeyCode::Enter);
 
-    let view = dashboard(&app, 80, 24);
+    let view = screen_text(&app, 80, 24);
     assert!(view.contains("Day 04 reloaded."), "{view}");
     assert!(view.contains("Press Space again"), "{view}");
     assert!(view.contains("Space In progress → Complete"), "{view}");
@@ -92,7 +99,7 @@ fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
     let mut app = App::new(progress, BEFORE_WORKSHOP);
     press(&mut app, KeyCode::Char('p'));
 
-    let second = dashboard(&app, 80, 24);
+    let second = screen_text(&app, 80, 24);
     assert!(second.contains("2/12 complete"));
     assert!(second.contains("Day 02"));
     assert!(second.contains("All previous days complete  Yes"));
@@ -100,20 +107,20 @@ fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
     assert!(!second.contains("Workshop story"));
 
     press(&mut app, KeyCode::Down);
-    let third = dashboard(&app, 80, 24);
+    let third = screen_text(&app, 80, 24);
     assert!(third.contains("Day 03"));
     assert!(third.contains("All previous days complete  No"));
 
     press(&mut app, KeyCode::Up);
     press(&mut app, KeyCode::Char(' '));
     press(&mut app, KeyCode::Down);
-    let updated = dashboard(&app, 80, 24);
+    let updated = screen_text(&app, 80, 24);
     assert!(updated.contains("3/12 complete"));
     assert!(updated.contains("Day 03"));
     assert!(updated.contains("All previous days complete  Yes"));
 
     press(&mut app, KeyCode::Down);
-    let fourth = dashboard(&app, 80, 24);
+    let fourth = screen_text(&app, 80, 24);
     assert!(fourth.contains("Day 04"));
     assert!(fourth.contains("All previous days complete  No"));
 }
@@ -127,7 +134,7 @@ fn day_one_has_no_previous_days() {
     );
     press(&mut app, KeyCode::Char('p'));
 
-    let first = dashboard(&app, 80, 24);
+    let first = screen_text(&app, 80, 24);
     assert!(first.contains("0/12 complete"));
     assert!(first.contains("Day 01"));
     assert!(first.contains("All previous days complete  Yes"));
@@ -142,17 +149,17 @@ fn selecting_a_day_displays_its_gift() {
     );
     press(&mut app, KeyCode::Char('p'));
 
-    let first = dashboard(&app, 80, 24);
+    let first = screen_text(&app, 80, 24);
     assert!(first.contains("Partridge in a pear tree"));
     assert!(first.contains("(o>"));
 
     press(&mut app, KeyCode::Right);
-    let second = dashboard(&app, 80, 24);
+    let second = screen_text(&app, 80, 24);
     assert!(second.contains("Two turtle doves"));
     assert!(second.contains("Day 02"));
 
     press(&mut app, KeyCode::End);
-    let last = dashboard(&app, 80, 24);
+    let last = screen_text(&app, 80, 24);
     assert!(last.contains("Twelve drummers drumming"));
     assert!(last.contains("[=]"));
     assert!(last.contains("Day 12"));
@@ -170,7 +177,7 @@ fn opening_shows_each_gift_then_highlights_the_calendar_day_in_pipeline() {
     app.opening_frame = Some(0);
 
     for (day, gift) in GIFTS.iter().enumerate() {
-        let scene = dashboard(&app, 30, 10);
+        let scene = screen_text(&app, 30, 10);
         assert!(scene.contains(gift.name));
         assert!(scene.contains(&format!("Day {:02} of 12", day + 1)));
         assert!(scene.contains("s Snow  q Quit"));
@@ -185,14 +192,14 @@ fn opening_shows_each_gift_then_highlights_the_calendar_day_in_pipeline() {
     }
 
     assert_eq!(app.opening_day(), None);
-    let pipeline = dashboard(&app, 80, 24);
+    let pipeline = screen_text(&app, 80, 24);
     assert!(pipeline.contains("p Dashboard"), "{pipeline}");
     let buffer = render_buffer(&app, 80, 24);
     let today = style_at(&buffer, "> 04");
     assert_eq!(today.bg, Some(SELECTION));
 
     press(&mut app, KeyCode::Char('p'));
-    let resumed = dashboard(&app, 80, 24);
+    let resumed = screen_text(&app, 80, 24);
     assert!(resumed.contains("2/12 complete"));
     assert!(resumed.contains("Day 04"), "{resumed}");
     assert!(resumed.contains("Four calling birds"));
@@ -208,18 +215,18 @@ fn day_key_toggles_between_the_calendar_day_and_last_completed_day() {
     let mut app = App::new(progress, DECEMBER_4);
     press(&mut app, KeyCode::Char('p'));
 
-    let today = dashboard(&app, 80, 24);
+    let today = screen_text(&app, 80, 24);
     assert!(today.contains("Day 04"));
     assert!(today.contains("All previous days complete  No"));
 
     press(&mut app, KeyCode::Char('d'));
-    let completed = dashboard(&app, 80, 24);
+    let completed = screen_text(&app, 80, 24);
     assert!(completed.contains("Day 02"), "{completed}");
     assert!(completed.contains("2/12 complete"));
     assert!(completed.contains("All previous days complete  Yes"));
 
     press(&mut app, KeyCode::Char('d'));
-    let today = dashboard(&app, 80, 24);
+    let today = screen_text(&app, 80, 24);
     assert!(today.contains("Day 04"), "{today}");
     assert!(today.contains("2/12 complete"));
     assert!(today.contains("All previous days complete  No"));
@@ -300,7 +307,7 @@ fn resize_view_does_not_accept_edit_keys() {
     let directory = temp.path().join("progress");
     let mut app = App::new(Progress::load(directory.clone()).unwrap(), BEFORE_WORKSHOP);
     let small = Size::new(24, 7);
-    assert!(dashboard(&app, small.width, small.height).contains("Resize to 30 × 10"));
+    assert!(screen_text(&app, small.width, small.height).contains("Resize to 30 × 10"));
 
     for key in [KeyCode::End, KeyCode::Enter, KeyCode::Char(' ')] {
         assert!(!app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), small));
@@ -311,7 +318,7 @@ fn resize_view_does_not_accept_edit_keys() {
 
     let minimum = Size::new(30, 10);
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), minimum);
-    let view = dashboard(&app, minimum.width, minimum.height);
+    let view = screen_text(&app, minimum.width, minimum.height);
     assert!(view.contains("> 01  name and town"));
     assert!(view.contains("Space In progress → Complete"));
     assert_eq!(
@@ -329,7 +336,7 @@ fn resize_view_keeps_quit_visible_in_narrow_terminals() {
     );
 
     for (width, height) in [(18, 7), (20, 9)] {
-        let view = dashboard(&app, width, height);
+        let view = screen_text(&app, width, height);
         assert!(view.contains("q Quit"), "{width}×{height}:\n{view}");
         assert!(view.contains("30 × 10"), "{width}×{height}:\n{view}");
     }
@@ -383,7 +390,7 @@ fn gift_titles_fit_at_the_reviewed_widths() {
             (12, "Twelve drummers drumming"),
         ] {
             app.selected_day = day - 1;
-            let view = dashboard(&app, width, 24);
+            let view = screen_text(&app, width, 24);
             assert!(view.contains(title), "Day {day} title at width {width}");
         }
     }
@@ -413,7 +420,7 @@ fn pipeline_labels_status_and_keeps_inactive_text_readable() {
     let mut app = App::new(progress, BEFORE_WORKSHOP);
     app.snow = false;
 
-    let view = dashboard(&app, 80, 24);
+    let view = screen_text(&app, 80, 24);
     for stage in STAGES {
         assert!(view.contains(stage), "{stage} at 80x24");
     }
@@ -445,7 +452,7 @@ fn pipeline_labels_status_and_keeps_inactive_text_readable() {
     );
 
     press(&mut app, KeyCode::Char('p'));
-    let back = dashboard(&app, 80, 24);
+    let back = screen_text(&app, 80, 24);
     assert!(back.contains("1/12 complete"));
     assert!(!back.contains("letters online"));
 }
@@ -459,7 +466,7 @@ fn pipeline_keeps_the_selected_day_visible_when_compact() {
     let minimum = Size::new(30, 10);
 
     app.selected_day = 8;
-    let view = dashboard(&app, minimum.width, minimum.height);
+    let view = screen_text(&app, minimum.width, minimum.height);
     assert!(view.contains("> 09  wrapped gifts"));
     assert!(view.contains("p Dashboard"));
     let buffer = render_buffer(&app, minimum.width, minimum.height);
@@ -477,7 +484,7 @@ fn pipeline_keeps_the_selected_day_visible_when_compact() {
         KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
         minimum,
     );
-    let view = dashboard(&app, minimum.width, minimum.height);
+    let view = screen_text(&app, minimum.width, minimum.height);
     assert!(view.contains("Space In progress → Complete"));
     assert_eq!(
         Progress::load(directory).unwrap().status(8),
@@ -497,7 +504,7 @@ fn pipeline_fits_at_the_reviewed_widths() {
     for (width, height) in [(78, 24), (32, 24), (32, 10)] {
         for day in [0, 6, 11] {
             app.selected_day = day;
-            let view = dashboard(&app, width, height);
+            let view = screen_text(&app, width, height);
             assert!(
                 view.contains(STAGES[day]),
                 "Day {} stage at {width}x{height}",
@@ -518,7 +525,7 @@ fn pipeline_key_waits_for_the_opening() {
 
     press(&mut app, KeyCode::Char('p'));
     press(&mut app, KeyCode::Char(' '));
-    let view = dashboard(&app, 80, 24);
+    let view = screen_text(&app, 80, 24);
     assert!(view.contains("p Dashboard"));
     assert!(view.contains("> 01  name and town"));
 }
@@ -543,7 +550,7 @@ fn navigation_keys_stay_visible_during_save_feedback() {
     for make in feedback {
         app.pipeline = false;
         app.save_feedback = Some(make());
-        let view = dashboard(&app, compact.width, compact.height);
+        let view = screen_text(&app, compact.width, compact.height);
         assert!(view.contains("p Pipeline"));
         assert!(view.contains("d Start/Done"), "{view}");
 
@@ -552,7 +559,7 @@ fn navigation_keys_stay_visible_during_save_feedback() {
             compact,
         );
         app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), compact);
-        let view = dashboard(&app, compact.width, compact.height);
+        let view = screen_text(&app, compact.width, compact.height);
         assert!(view.contains("p Dashboard"));
         assert!(view.contains("d Start/Done"), "{view}");
     }
@@ -571,7 +578,7 @@ fn save_error_keeps_its_cause_across_the_footer_breakpoint() {
     });
 
     for width in [61, 62, 68, 71, 72] {
-        let view = dashboard(&app, width, 24);
+        let view = screen_text(&app, width, 24);
         assert!(
             view.contains("Couldn't save Day 01. Is a directory"),
             "{width}×24:\n{view}"
@@ -600,13 +607,13 @@ fn contrast(foreground: Color, background: Color) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-fn render_buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+fn render_buffer(app: &App, width: u16, height: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| render(frame, app)).unwrap();
     terminal.backend().buffer().clone()
 }
 
-fn style_at(buffer: &ratatui::buffer::Buffer, text: &str) -> Style {
+fn style_at(buffer: &Buffer, text: &str) -> Style {
     let area = buffer.area;
     for y in area.top()..area.bottom() {
         for x in area.left()..area.right() {
@@ -627,12 +634,8 @@ fn press(app: &mut App, key: KeyCode) -> bool {
     app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), Size::new(80, 24))
 }
 
-fn dashboard(app: &App, width: u16, height: u16) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| render(frame, app)).unwrap();
-    terminal
-        .backend()
-        .buffer()
+fn screen_text(app: &App, width: u16, height: u16) -> String {
+    render_buffer(app, width, height)
         .content
         .chunks(usize::from(width))
         .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
