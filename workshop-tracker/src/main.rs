@@ -21,13 +21,15 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(120);
 const FRAMES_PER_GIFT: usize = 5;
 
 enum SaveFeedback {
-    Refreshed(usize),
-    Error(String),
+    Saved { day: usize, status: Status },
+    Refreshed { day: usize },
+    Error { day: usize, message: String },
 }
 
 struct App {
     progress: Progress,
     starting_day: usize,
+    calendar_start: bool,
     selected_day: usize,
     snow: bool,
     pipeline: bool,
@@ -39,7 +41,8 @@ struct App {
 impl App {
     fn new(progress: Progress, today: NaiveDate) -> Self {
         let day_of_month = today.day() as usize;
-        let starting_day = if today.month() == 12 && day_of_month <= DAY_COUNT {
+        let calendar_start = today.month() == 12 && day_of_month <= DAY_COUNT;
+        let starting_day = if calendar_start {
             day_of_month - 1
         } else {
             (0..DAY_COUNT)
@@ -49,6 +52,7 @@ impl App {
         Self {
             progress,
             starting_day,
+            calendar_start,
             selected_day: starting_day,
             snow: true,
             pipeline: true,
@@ -111,16 +115,22 @@ impl App {
             KeyCode::End => self.selected_day = DAY_COUNT - 1,
             KeyCode::Enter | KeyCode::Char(' ') if key.kind == KeyEventKind::Press => {
                 let status = self.progress.status(day).next();
-                self.save_feedback = match self.progress.set_status(day, status) {
-                    Ok(SaveOutcome::Saved) => None,
-                    Ok(SaveOutcome::Refreshed) => Some(SaveFeedback::Refreshed(day + 1)),
-                    Err(error) => Some(SaveFeedback::Error(format!(
-                        "Couldn't save Day {:02}. {error}",
-                        day + 1
-                    ))),
-                };
+                self.save_feedback = Some(match self.progress.set_status(day, status) {
+                    Ok(SaveOutcome::Saved) => SaveFeedback::Saved {
+                        day: day + 1,
+                        status,
+                    },
+                    Ok(SaveOutcome::Refreshed) => SaveFeedback::Refreshed { day: day + 1 },
+                    Err(error) => SaveFeedback::Error {
+                        day: day + 1,
+                        message: error.to_string(),
+                    },
+                });
             }
             _ => {}
+        }
+        if self.selected_day != day {
+            self.save_feedback = None;
         }
         false
     }
@@ -138,7 +148,9 @@ fn main() -> io::Result<()> {
 }
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
-    app.opening_frame = Some(0);
+    if app.progress.count(Status::ToDo) == DAY_COUNT {
+        app.opening_frame = Some(0);
+    }
     let mut last_tick = Instant::now();
     loop {
         let area = terminal.draw(|frame| ui::render(frame, app))?.area;

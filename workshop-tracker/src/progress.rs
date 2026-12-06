@@ -14,6 +14,14 @@ pub enum Status {
 }
 
 impl Status {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ToDo => "To do",
+            Self::InProgress => "In progress",
+            Self::Complete => "Complete",
+        }
+    }
+
     pub fn next(self) -> Self {
         match self {
             Self::ToDo => Self::InProgress,
