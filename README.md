@@ -150,9 +150,11 @@ Press `p` for the dashboard, which shows the selected day's gift and status, plu
 
 The tracker saves each status change in `.workshop-progress/` at the repository root. From December 1 through 12, it opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete. With no completed days, `d` keeps the day you're viewing selected.
 
+If a save fails, the tracker keeps the current status and shows the reason when it fits on screen.
+
 If another tracker window changes the selected day's status, your next edit shows the latest saved status and previews the next change. Press `Space` or `Enter` again to make that change.
 
-The tracker needs at least 30 columns and 10 rows to show and edit progress. On a short screen, the pipeline list follows the selection and shows which days are on screen. The dashboard uses a one-line gift drawing when the full drawing won't fit.
+The tracker needs at least 30 columns and 10 rows to show and edit progress. Press `q` to quit from the resize prompt. On a short screen, the pipeline list follows the selection and shows which days are on screen. Snow falls in the side margins when the tracker fills the terminal height. The dashboard uses a one-line gift drawing when the full drawing won't fit.
 
 ## Reviewing each other's work
 
