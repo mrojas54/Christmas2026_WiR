@@ -176,7 +176,7 @@ fn opening_counts_down_from_today_then_highlights_it_in_pipeline() {
         let date = NaiveDate::from_ymd_opt(2026, 12, today as u32).unwrap();
         let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap(), date);
         app.snow = false;
-        app.start_opening(true);
+        app.start_opening();
 
         for (day, gift) in GIFTS[..today].iter().enumerate().rev() {
             let scene = screen_text(&app, 30, 10);
@@ -220,7 +220,7 @@ fn github_progress_opens_with_the_countdown_and_shows_the_fork() {
     let date = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
     let mut app = App::new(Progress::from_github(repository.to_owned(), statuses), date);
 
-    app.start_opening(false);
+    app.start_opening();
     assert_eq!(app.opening_day(), Some(7));
     press(&mut app, KeyCode::Enter);
 

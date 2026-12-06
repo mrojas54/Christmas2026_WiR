@@ -68,9 +68,8 @@ impl App {
             .and_then(|frame| self.starting_day.checked_sub(frame / FRAMES_PER_GIFT))
     }
 
-    fn start_opening(&mut self, preview: bool) {
-        self.opening_frame =
-            (preview || self.progress.count(Status::ToDo) == DAY_COUNT).then_some(0);
+    fn start_opening(&mut self) {
+        self.opening_frame = Some(0);
     }
 
     fn advance_animation(&mut self) {
@@ -148,13 +147,12 @@ impl App {
 
 fn main() -> io::Result<()> {
     let mut local = false;
-    let mut preview_opening = false;
     for argument in env::args_os().skip(1) {
         match argument.to_str() {
             Some("--local") => local = true,
-            Some("--preview-opening") => preview_opening = true,
+            Some("--preview-opening") => {} // Accept existing demo commands.
             Some("--help" | "-h") => {
-                println!("Usage: workshop-tracker [--local] [--preview-opening]");
+                println!("Usage: workshop-tracker [--local]");
                 return Ok(());
             }
             _ => {
@@ -172,7 +170,7 @@ fn main() -> io::Result<()> {
         None => Progress::load(root.join(".workshop-progress"))?,
     };
     let mut app = App::new(progress, Local::now().date_naive());
-    app.start_opening(preview_opening);
+    app.start_opening();
     let mut terminal = ratatui::try_init()?;
     let result = run(&mut terminal, &mut app);
     let restored = ratatui::try_restore();
