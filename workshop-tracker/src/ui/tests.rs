@@ -1,0 +1,644 @@
+use chrono::NaiveDate;
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::Buffer,
+    crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    layout::Size,
+    style::{Color, Style},
+};
+
+use crate::{
+    App, SaveFeedback,
+    gifts::GIFTS,
+    progress::{Progress, Status},
+};
+
+use super::{CREAM, SELECTION, render};
+
+const BEFORE_WORKSHOP: NaiveDate = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+const DECEMBER_4: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+
+#[test]
+fn pipeline_explains_the_selected_day_and_its_next_action() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+    progress.set_status(0, Status::Complete).unwrap();
+    progress.set_status(1, Status::InProgress).unwrap();
+    let app = App::new(progress, DECEMBER_4);
+
+    let view = screen_text(&app, 80, 24);
+    assert!(view.contains("1/12 complete"), "{view}");
+    assert!(view.contains("Day 04 · Today"), "{view}");
+    assert!(view.contains("day-04/README.md"), "{view}");
+    assert!(view.contains("cargo test -p day-04"), "{view}");
+    assert!(view.contains("Space To do → In progress"), "{view}");
+}
+
+#[test]
+fn compact_pipeline_confirms_a_save_and_shows_the_next_status() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().to_path_buf();
+    let progress = Progress::load(directory.clone()).unwrap();
+    let mut app = App::new(progress, BEFORE_WORKSHOP);
+    let viewport = Size::new(30, 10);
+
+    for key in [KeyCode::End, KeyCode::Enter] {
+        app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), viewport);
+    }
+
+    let view = screen_text(&app, viewport.width, viewport.height);
+    assert!(view.contains("> 12  letters online"), "{view}");
+    assert!(view.contains("Saved Day 12 · In progress"), "{view}");
+    assert!(view.contains("Space In progress → Complete"), "{view}");
+    assert!(view.contains("p Dashboard"), "{view}");
+    assert_eq!(
+        Progress::load(directory).unwrap().status(11),
+        Status::InProgress
+    );
+
+    app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE), viewport);
+    let view = screen_text(&app, viewport.width, viewport.height);
+    assert!(view.contains("> 11  elves reading"), "{view}");
+    assert!(view.contains("Changes save automatically"), "{view}");
+}
+
+#[test]
+fn an_edit_from_another_window_explains_how_to_retry() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().to_path_buf();
+    let mut other_window = Progress::load(directory.clone()).unwrap();
+    let mut app = App::new(Progress::load(directory.clone()).unwrap(), DECEMBER_4);
+
+    other_window.set_status(3, Status::InProgress).unwrap();
+    press(&mut app, KeyCode::Enter);
+
+    let view = screen_text(&app, 80, 24);
+    assert!(view.contains("Day 04 reloaded."), "{view}");
+    assert!(view.contains("Press Space again"), "{view}");
+    assert!(view.contains("Space In progress → Complete"), "{view}");
+    assert_eq!(
+        Progress::load(directory.clone()).unwrap().status(3),
+        Status::InProgress
+    );
+
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        Progress::load(directory).unwrap().status(3),
+        Status::Complete
+    );
+}
+
+#[test]
+fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+    progress.set_status(0, Status::Complete).unwrap();
+    progress.set_status(1, Status::InProgress).unwrap();
+    progress.set_status(3, Status::Complete).unwrap();
+    let mut app = App::new(progress, BEFORE_WORKSHOP);
+    press(&mut app, KeyCode::Char('p'));
+
+    let second = screen_text(&app, 80, 24);
+    assert!(second.contains("2/12 complete"));
+    assert!(second.contains("Day 02"));
+    assert!(second.contains("All previous days complete  Yes"));
+    assert!(!second.contains("Chapter ledger"));
+    assert!(!second.contains("Workshop story"));
+
+    press(&mut app, KeyCode::Down);
+    let third = screen_text(&app, 80, 24);
+    assert!(third.contains("Day 03"));
+    assert!(third.contains("All previous days complete  No"));
+
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Down);
+    let updated = screen_text(&app, 80, 24);
+    assert!(updated.contains("3/12 complete"));
+    assert!(updated.contains("Day 03"));
+    assert!(updated.contains("All previous days complete  Yes"));
+
+    press(&mut app, KeyCode::Down);
+    let fourth = screen_text(&app, 80, 24);
+    assert!(fourth.contains("Day 04"));
+    assert!(fourth.contains("All previous days complete  No"));
+}
+
+#[test]
+fn day_one_has_no_previous_days() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    press(&mut app, KeyCode::Char('p'));
+
+    let first = screen_text(&app, 80, 24);
+    assert!(first.contains("0/12 complete"));
+    assert!(first.contains("Day 01"));
+    assert!(first.contains("All previous days complete  Yes"));
+}
+
+#[test]
+fn selecting_a_day_displays_its_gift() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    press(&mut app, KeyCode::Char('p'));
+
+    let first = screen_text(&app, 80, 24);
+    assert!(first.contains("Partridge in a pear tree"));
+    assert!(first.contains("(o>"));
+
+    press(&mut app, KeyCode::Right);
+    let second = screen_text(&app, 80, 24);
+    assert!(second.contains("Two turtle doves"));
+    assert!(second.contains("Day 02"));
+
+    press(&mut app, KeyCode::End);
+    let last = screen_text(&app, 80, 24);
+    assert!(last.contains("Twelve drummers drumming"));
+    assert!(last.contains("[=]"));
+    assert!(last.contains("Day 12"));
+    assert!(last.contains("0/12 complete"));
+}
+
+#[test]
+fn opening_shows_each_gift_then_highlights_the_calendar_day_in_pipeline() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+    progress.set_status(0, Status::Complete).unwrap();
+    progress.set_status(1, Status::Complete).unwrap();
+    let mut app = App::new(progress, DECEMBER_4);
+    app.snow = false;
+    app.opening_frame = Some(0);
+
+    for (day, gift) in GIFTS.iter().enumerate() {
+        let scene = screen_text(&app, 30, 10);
+        assert!(scene.contains(gift.name));
+        assert!(scene.contains(&format!("Day {:02} of 12", day + 1)));
+        assert!(scene.contains("s Snow  q Quit"));
+        assert!(scene.contains("Space Skip to Pipeline"));
+        for row in gift.art.iter().map(|row| row.trim_start()) {
+            assert!(scene.contains(row), "art for day {}", day + 1);
+        }
+        for _ in 0..crate::FRAMES_PER_GIFT {
+            assert_eq!(app.opening_day(), Some(day));
+            app.advance_animation();
+        }
+    }
+
+    assert_eq!(app.opening_day(), None);
+    let pipeline = screen_text(&app, 80, 24);
+    assert!(pipeline.contains("p Dashboard"), "{pipeline}");
+    let buffer = render_buffer(&app, 80, 24);
+    let today = style_at(&buffer, "> 04");
+    assert_eq!(today.bg, Some(SELECTION));
+
+    press(&mut app, KeyCode::Char('p'));
+    let resumed = screen_text(&app, 80, 24);
+    assert!(resumed.contains("2/12 complete"));
+    assert!(resumed.contains("Day 04"), "{resumed}");
+    assert!(resumed.contains("Four calling birds"));
+    assert!(resumed.contains("All previous days complete  No"));
+}
+
+#[test]
+fn day_key_toggles_between_the_calendar_day_and_last_completed_day() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+    progress.set_status(0, Status::Complete).unwrap();
+    progress.set_status(1, Status::Complete).unwrap();
+    let mut app = App::new(progress, DECEMBER_4);
+    press(&mut app, KeyCode::Char('p'));
+
+    let today = screen_text(&app, 80, 24);
+    assert!(today.contains("Day 04"));
+    assert!(today.contains("All previous days complete  No"));
+
+    press(&mut app, KeyCode::Char('d'));
+    let completed = screen_text(&app, 80, 24);
+    assert!(completed.contains("Day 02"), "{completed}");
+    assert!(completed.contains("2/12 complete"));
+    assert!(completed.contains("All previous days complete  Yes"));
+
+    press(&mut app, KeyCode::Char('d'));
+    let today = screen_text(&app, 80, 24);
+    assert!(today.contains("Day 04"), "{today}");
+    assert!(today.contains("2/12 complete"));
+    assert!(today.contains("All previous days complete  No"));
+}
+
+#[test]
+fn pipeline_day_key_uses_the_highest_completed_day_after_edits() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("progress");
+    let mut app = App::new(Progress::load(directory.clone()).unwrap(), DECEMBER_4);
+
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.selected_day, 3);
+    assert!(!directory.exists());
+
+    app.progress.set_status(4, Status::Complete).unwrap();
+    app.progress.set_status(0, Status::Complete).unwrap();
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.selected_day, 4);
+    let pipeline = render_buffer(&app, 30, 10);
+    assert_eq!(style_at(&pipeline, "> 05").bg, Some(SELECTION));
+
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(Progress::load(directory).unwrap().status(4), Status::ToDo);
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.selected_day, 0);
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.selected_day, 3);
+}
+
+#[test]
+fn startup_day_respects_the_workshop_dates() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().to_path_buf();
+    let mut progress = Progress::load(directory.clone()).unwrap();
+    progress.set_status(0, Status::Complete).unwrap();
+
+    for (month, day, expected) in [
+        (11, 30, 2),
+        (12, 1, 1),
+        (12, 12, 12),
+        (12, 13, 2),
+        (1, 4, 2),
+    ] {
+        let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let app = App::new(Progress::load(directory.clone()).unwrap(), date);
+        assert_eq!(app.selected_day + 1, expected, "{date}");
+    }
+}
+
+#[test]
+fn skip_keys_do_not_edit_progress() {
+    let temp = tempfile::tempdir().unwrap();
+    let progress_directory = temp.path().join("progress");
+    let mut app = App::new(
+        Progress::load(progress_directory.clone()).unwrap(),
+        DECEMBER_4,
+    );
+
+    let compact = Size::new(30, 10);
+    for skip in [KeyCode::Char(' '), KeyCode::Enter] {
+        app.opening_frame = Some(0);
+        assert!(!app.handle_key(KeyEvent::new(skip, KeyModifiers::NONE), compact));
+        assert_eq!(app.opening_day(), None);
+        assert_eq!(app.selected_day, 3);
+        assert_eq!(app.progress.status(3), Status::ToDo);
+        assert!(!progress_directory.exists());
+
+        let pipeline = render_buffer(&app, compact.width, compact.height);
+        let today = style_at(&pipeline, "> 04");
+        assert_eq!(today.bg, Some(SELECTION));
+    }
+}
+
+#[test]
+fn resize_view_does_not_accept_edit_keys() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("progress");
+    let mut app = App::new(Progress::load(directory.clone()).unwrap(), BEFORE_WORKSHOP);
+    let small = Size::new(24, 7);
+    assert!(screen_text(&app, small.width, small.height).contains("Resize to 30 × 10"));
+
+    for key in [KeyCode::End, KeyCode::Enter, KeyCode::Char(' ')] {
+        assert!(!app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), small));
+    }
+    assert_eq!(app.selected_day, 0);
+    assert!(!directory.exists());
+    assert!(app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE), small));
+
+    let minimum = Size::new(30, 10);
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), minimum);
+    let view = screen_text(&app, minimum.width, minimum.height);
+    assert!(view.contains("> 01  name and town"));
+    assert!(view.contains("Space In progress → Complete"));
+    assert_eq!(
+        Progress::load(directory).unwrap().status(0),
+        Status::InProgress
+    );
+}
+
+#[test]
+fn resize_view_keeps_quit_visible_in_narrow_terminals() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+
+    for (width, height) in [(18, 7), (20, 9)] {
+        let view = screen_text(&app, width, height);
+        assert!(view.contains("q Quit"), "{width}×{height}:\n{view}");
+        assert!(view.contains("30 × 10"), "{width}×{height}:\n{view}");
+    }
+}
+
+#[test]
+fn snow_toggles_in_the_gutters_of_short_terminals() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow_frame = 16;
+
+    for (width, height) in [(80, 18), (30, 10)] {
+        let viewport = Size::new(width, height);
+        let has_flakes = |app: &App| {
+            let buffer = render_buffer(app, width, height);
+            (0..height).any(|y| {
+                [0, width - 1]
+                    .iter()
+                    .any(|&x| matches!(buffer[(x, y)].symbol(), "*" | "+" | "."))
+            })
+        };
+        assert!(has_flakes(&app), "snow enabled at {width}×{height}");
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE),
+            viewport,
+        );
+        assert!(!has_flakes(&app), "snow disabled at {width}×{height}");
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE),
+            viewport,
+        );
+    }
+}
+
+#[test]
+fn gift_titles_fit_at_the_reviewed_widths() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    press(&mut app, KeyCode::Char('p'));
+
+    for width in [78, 32] {
+        for (day, title) in [
+            (2, "Two turtle doves"),
+            (7, "Seven swans a-swimming"),
+            (12, "Twelve drummers drumming"),
+        ] {
+            app.selected_day = day - 1;
+            let view = screen_text(&app, width, 24);
+            assert!(view.contains(title), "Day {day} title at width {width}");
+        }
+    }
+}
+
+const STAGES: [&str; 12] = [
+    "name and town",
+    "Child + Gift",
+    "present",
+    "loaded sleigh",
+    "delivery plan",
+    "manifest",
+    "proper errors",
+    "town report",
+    "wrapped gifts",
+    "sorted sacks",
+    "elves reading",
+    "letters online",
+];
+
+#[test]
+fn pipeline_labels_status_and_keeps_inactive_text_readable() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+    progress.set_status(0, Status::Complete).unwrap();
+    progress.set_status(1, Status::InProgress).unwrap();
+    let mut app = App::new(progress, BEFORE_WORKSHOP);
+    app.snow = false;
+
+    let view = screen_text(&app, 80, 24);
+    for stage in STAGES {
+        assert!(view.contains(stage), "{stage} at 80x24");
+    }
+    assert!(
+        view.lines()
+            .any(|row| row.contains("name and town") && row.contains("Complete"))
+    );
+    assert!(
+        view.lines()
+            .any(|row| row.contains("Child + Gift") && row.contains("In progress"))
+    );
+    assert!(
+        view.lines()
+            .any(|row| row.contains("letters online") && row.contains("To do"))
+    );
+
+    let buffer = render_buffer(&app, 80, 24);
+    let todo = style_at(&buffer, "To do");
+    let focused = style_at(&buffer, "> 02");
+    let marker_contrast = contrast(todo.fg.unwrap(), todo.bg.unwrap());
+    let focus_contrast = contrast(focused.fg.unwrap(), focused.bg.unwrap());
+    assert!(
+        marker_contrast >= 4.5,
+        "To do contrast was {marker_contrast:.2}:1"
+    );
+    assert!(
+        focus_contrast >= 4.5,
+        "selection contrast was {focus_contrast:.2}:1"
+    );
+
+    press(&mut app, KeyCode::Char('p'));
+    let back = screen_text(&app, 80, 24);
+    assert!(back.contains("1/12 complete"));
+    assert!(!back.contains("letters online"));
+}
+
+#[test]
+fn pipeline_keeps_the_selected_day_visible_when_compact() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("progress");
+    let mut app = App::new(Progress::load(directory.clone()).unwrap(), BEFORE_WORKSHOP);
+    app.snow = false;
+    let minimum = Size::new(30, 10);
+
+    app.selected_day = 8;
+    let view = screen_text(&app, minimum.width, minimum.height);
+    assert!(view.contains("> 09  wrapped gifts"));
+    assert!(view.contains("p Dashboard"));
+    let buffer = render_buffer(&app, minimum.width, minimum.height);
+    let selected = style_at(&buffer, "wrapped gifts");
+    assert_eq!(selected.bg, Some(SELECTION));
+    assert_eq!(selected.fg, Some(CREAM));
+    let marker = style_at(&buffer, "  10");
+    let marker_contrast = contrast(marker.fg.unwrap(), marker.bg.unwrap());
+    assert!(
+        marker_contrast >= 4.5,
+        "unselected Day 10 contrast was {marker_contrast:.2}:1 at 30x10"
+    );
+
+    app.handle_key(
+        KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE),
+        minimum,
+    );
+    let view = screen_text(&app, minimum.width, minimum.height);
+    assert!(view.contains("Space In progress → Complete"));
+    assert_eq!(
+        Progress::load(directory).unwrap().status(8),
+        Status::InProgress
+    );
+}
+
+#[test]
+fn pipeline_fits_at_the_reviewed_widths() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+
+    for (width, height) in [(78, 24), (32, 24), (32, 10)] {
+        for day in [0, 6, 11] {
+            app.selected_day = day;
+            let view = screen_text(&app, width, height);
+            assert!(
+                view.contains(STAGES[day]),
+                "Day {} stage at {width}x{height}",
+                day + 1
+            );
+        }
+    }
+}
+
+#[test]
+fn pipeline_key_waits_for_the_opening() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.opening_frame = Some(0);
+
+    press(&mut app, KeyCode::Char('p'));
+    press(&mut app, KeyCode::Char(' '));
+    let view = screen_text(&app, 80, 24);
+    assert!(view.contains("p Dashboard"));
+    assert!(view.contains("> 01  name and town"));
+}
+
+#[test]
+fn navigation_keys_stay_visible_during_save_feedback() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+    let compact = Size::new(30, 10);
+    let feedback = [
+        || SaveFeedback::Refreshed { day: 3 },
+        || SaveFeedback::Error {
+            day: 3,
+            message: "Permission denied".into(),
+        },
+    ];
+
+    for make in feedback {
+        app.pipeline = false;
+        app.save_feedback = Some(make());
+        let view = screen_text(&app, compact.width, compact.height);
+        assert!(view.contains("p Pipeline"));
+        assert!(view.contains("d Start/Done"), "{view}");
+
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
+            compact,
+        );
+        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), compact);
+        let view = screen_text(&app, compact.width, compact.height);
+        assert!(view.contains("p Dashboard"));
+        assert!(view.contains("d Start/Done"), "{view}");
+    }
+}
+
+#[test]
+fn save_error_keeps_its_cause_across_the_footer_breakpoint() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.save_feedback = Some(SaveFeedback::Error {
+        day: 1,
+        message: "Is a directory (os error 21)".into(),
+    });
+
+    for width in [61, 62, 68, 71, 72] {
+        let view = screen_text(&app, width, 24);
+        assert!(
+            view.contains("Couldn't save Day 01. Is a directory"),
+            "{width}×24:\n{view}"
+        );
+        assert!(view.contains("Space To do → In progress"));
+        assert!(view.contains("p Dashboard"));
+    }
+}
+
+fn contrast(foreground: Color, background: Color) -> f64 {
+    let luminance = |color: Color| {
+        let Color::Rgb(red, green, blue) = color else {
+            panic!("{color:?} is not an RGB color");
+        };
+        let channel = |value: u8| {
+            let value = f64::from(value) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+    };
+    let (a, b) = (luminance(foreground), luminance(background));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn render_buffer(app: &App, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| render(frame, app)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+fn style_at(buffer: &Buffer, text: &str) -> Style {
+    let area = buffer.area;
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let matches = text.chars().enumerate().all(|(offset, symbol)| {
+                let column = x + offset as u16;
+                column < area.right()
+                    && buffer[(column, y)].symbol() == symbol.encode_utf8(&mut [0; 4])
+            });
+            if matches {
+                return buffer[(x, y)].style();
+            }
+        }
+    }
+    panic!("{text} is not on screen");
+}
+
+fn press(app: &mut App, key: KeyCode) -> bool {
+    app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), Size::new(80, 24))
+}
+
+fn screen_text(app: &App, width: u16, height: u16) -> String {
+    render_buffer(app, width, height)
+        .content
+        .chunks(usize::from(width))
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}

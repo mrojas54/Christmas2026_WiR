@@ -119,19 +119,21 @@ Run the tracker from the repository root. If you use `rustup`, it picks the vers
 cargo run -p workshop-tracker
 ```
 
-### Gift opening and dashboard
-
-The opening plays the twelve gifts from “The Twelve Days of Christmas” in about seven seconds. The tracker then opens in Pipeline with the current workshop day highlighted. Press `p` for the dashboard, which shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
-
-![The gift opening with falling snow and an example of moving through days in the dashboard.](workshop-tracker/demo/dashboard.gif)
-
 ### Delivery pipeline
 
-The pipeline shows what each day produces, from a name and town on Day 1 to letters arriving online on Day 12. The bottom border of each view shows where `p` takes you.
+Pipeline lists each day's output and status, with the total completed at the top. The selected day's README path appears beside the list or below it in a narrow terminal. When the side panel is visible, it also shows the test command for the daily exercises. For Day 12, follow the project README.
 
-The progress bar and pipeline highlight the selected day. A dot (`.`) means To do, a plus (`+`) means In progress, and a hash (`#`) means Complete. In the pipeline, stages in progress are gold and completed stages have a green marker.
+The line above the keyboard shortcuts previews the next status. Press `Space` or `Enter` to make that change. The tracker confirms which day and status it saved.
 
-![The pipeline shows all twelve stages and Day 3 changes from To do to In progress to Complete.](workshop-tracker/demo/pipeline.gif)
+![Day 5 changes from To do to In progress to Complete in Pipeline. The tracker confirms each save.](workshop-tracker/demo/pipeline.gif)
+
+### Gift opening and dashboard
+
+When all days are To do, the tracker opens with about seven seconds of gift art from “The Twelve Days of Christmas.” Press `Space` or `Enter` to skip to Pipeline. If a day is already In progress or Complete, the tracker opens directly in Pipeline.
+
+Press `p` for the dashboard, which shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
+
+![The gift opening with falling snow, followed by a change of selected day in the dashboard.](workshop-tracker/demo/dashboard.gif)
 
 ### Controls and saving
 
@@ -148,9 +150,11 @@ The progress bar and pipeline highlight the selected day. A dot (`.`) means To d
 
 The tracker saves each status change in `.workshop-progress/` at the repository root. From December 1 through 12, it opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete. With no completed days, `d` keeps the day you're viewing selected.
 
-If another tracker window changes the status of the selected day, your next edit loads the saved status. Press `Space` or `Enter` again to change it.
+If a save fails, the tracker keeps the current status and shows the reason when it fits on screen.
 
-The tracker needs at least 30 columns and 10 rows to show and edit progress. The dashboard uses a one-line gift drawing when it has room for only one panel. Below 47 columns, the pipeline shows one column with all twelve stages if the terminal has at least 19 rows, or the half of the pipeline that contains the selected day if it has fewer.
+If another tracker window changes the selected day's status, your next edit shows the latest saved status and previews the next change. Press `Space` or `Enter` again to make that change.
+
+The tracker needs at least 30 columns and 10 rows to show and edit progress. Press `q` to quit from the resize prompt. On a short screen, the pipeline list follows the selection and shows which days are on screen. Snow falls in the side margins when the tracker fills the terminal height. The dashboard uses a one-line gift drawing when the full drawing won't fit.
 
 ## Reviewing each other's work
 
