@@ -167,43 +167,48 @@ fn selecting_a_day_displays_its_gift() {
 }
 
 #[test]
-fn opening_shows_each_gift_then_highlights_the_calendar_day_in_pipeline() {
+fn opening_counts_down_from_today_then_highlights_it_in_pipeline() {
     let temp = tempfile::tempdir().unwrap();
     let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
     progress.set_status(0, Status::Complete).unwrap();
     progress.set_status(1, Status::Complete).unwrap();
-    let mut app = App::new(progress, DECEMBER_4);
-    app.snow = false;
-    app.opening_frame = Some(0);
+    for today in [8, 4, 12] {
+        let date = NaiveDate::from_ymd_opt(2026, 12, today as u32).unwrap();
+        let mut app = App::new(Progress::load(temp.path().to_path_buf()).unwrap(), date);
+        app.snow = false;
+        app.opening_frame = Some(0);
 
-    for (day, gift) in GIFTS.iter().enumerate() {
-        let scene = screen_text(&app, 30, 10);
-        assert!(scene.contains(gift.name));
-        assert!(scene.contains(&format!("Day {:02} of 12", day + 1)));
-        assert!(scene.contains("s Snow  q Quit"));
-        assert!(scene.contains("Space Skip to Pipeline"));
-        for row in gift.art.iter().map(|row| row.trim_start()) {
-            assert!(scene.contains(row), "art for day {}", day + 1);
+        for (day, gift) in GIFTS[..today].iter().enumerate().rev() {
+            let scene = screen_text(&app, 30, 10);
+            assert!(scene.contains(gift.name), "expected {}: {scene}", gift.name);
+            assert!(scene.contains(&format!("Day {:02} of 12", day + 1)));
+            assert!(scene.contains("s Snow  q Quit"));
+            assert!(scene.contains("Space Skip to Pipeline"));
+            for row in gift.art.iter().map(|row| row.trim_start()) {
+                assert!(scene.contains(row), "art for day {}", day + 1);
+            }
+            for _ in 0..crate::FRAMES_PER_GIFT {
+                assert_eq!(app.opening_day(), Some(day));
+                app.advance_animation();
+            }
         }
-        for _ in 0..crate::FRAMES_PER_GIFT {
-            assert_eq!(app.opening_day(), Some(day));
-            app.advance_animation();
-        }
+
+        assert_eq!(app.opening_day(), None);
+        let pipeline = screen_text(&app, 80, 24);
+        assert!(pipeline.contains("p Dashboard"), "{pipeline}");
+        let buffer = render_buffer(&app, 80, 24);
+        assert_eq!(
+            style_at(&buffer, &format!("> {today:02}")).bg,
+            Some(SELECTION)
+        );
+
+        press(&mut app, KeyCode::Char('p'));
+        let resumed = screen_text(&app, 80, 24);
+        assert!(resumed.contains("2/12 complete"));
+        assert!(resumed.contains(&format!("Day {today:02}")), "{resumed}");
+        assert!(resumed.contains(GIFTS[today - 1].name));
+        assert!(resumed.contains("All previous days complete  No"));
     }
-
-    assert_eq!(app.opening_day(), None);
-    let pipeline = screen_text(&app, 80, 24);
-    assert!(pipeline.contains("p Dashboard"), "{pipeline}");
-    let buffer = render_buffer(&app, 80, 24);
-    let today = style_at(&buffer, "> 04");
-    assert_eq!(today.bg, Some(SELECTION));
-
-    press(&mut app, KeyCode::Char('p'));
-    let resumed = screen_text(&app, 80, 24);
-    assert!(resumed.contains("2/12 complete"));
-    assert!(resumed.contains("Day 04"), "{resumed}");
-    assert!(resumed.contains("Four calling birds"));
-    assert!(resumed.contains("All previous days complete  No"));
 }
 
 #[test]
