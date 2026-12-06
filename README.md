@@ -55,7 +55,19 @@ Every day except Day 12 stands on its own, so you can skip one and pick up the n
 
    ```sh
    cargo --version
+   rustc --version
    ```
+
+   This challenge needs Rust 1.85 or newer. If either version is older than 1.85.0, update with rustup and check again:
+
+   ```sh
+   rustup update stable
+   rustup default stable
+   cargo --version
+   rustc --version
+   ```
+
+   Both versions should now be 1.85.0 or newer.
 
 3. **Set up your editor** (optional, but recommended). Install the [rust-analyzer](https://rust-analyzer.github.io/) extension for VS Code, or use [RustRover](https://www.jetbrains.com/rust/). Either will show errors as you type. When you first open a Rust project, this might take a little while to index all the files, dependencies and point out any errors.
 
@@ -113,7 +125,7 @@ Day 12 is different: it's a project, with no tests. This is your opportunity to 
 
 ## Workshop progress tracker
 
-This checkout pins Rust 1.100.1 in `rust-toolchain.toml`. Run the tracker from the repository root.
+Run the tracker from the repository root. It is not part of the default build, so `cargo test` and `cargo build` from the root only cover the twelve days.
 
 ```sh
 cargo run -p workshop-tracker
