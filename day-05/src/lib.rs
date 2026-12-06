@@ -199,10 +199,15 @@ pub fn chimney_width(records: &[ChimneyEntry], address: &str) -> Option<u32> {
 /// - If there's a chimney, and the present is no wider than it: `Route::Chimney`.
 /// - Otherwise (no chimney, or the present is too wide): `Route::FrontDoor`.
 pub fn route(present: &Present, chimney_width: Option<u32>) -> Route {
-    if chimney_width.is_none() || (present.gift.width_cm > chimney_width.expect("No chimney")) {
-        Route::FrontDoor
-    } else {
-        Route::Chimney
+    match chimney_width {
+        Some(chimney_width_amount) => {
+            if present.gift.width_cm > chimney_width_amount {
+                Route::FrontDoor
+            } else {
+                Route::Chimney
+            }
+        }
+        _ => Route::FrontDoor,
     }
 }
 
@@ -241,8 +246,9 @@ pub fn delivery_plan_json(
 
     for present in presents {
         let delivery_plan = plan_delivery(present, book, records);
-        if delivery_plan.is_some() {
-            full_delivery_plan.push(delivery_plan.expect("error planning delivery"))
+        match delivery_plan {
+            Some(planned_delivery) => full_delivery_plan.push(planned_delivery),
+            _ => continue,
         }
     }
 
