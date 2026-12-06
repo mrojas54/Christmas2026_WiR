@@ -129,17 +129,11 @@ Pipeline lists each day's output and status, with the total completed at the top
 
 ### Gift opening and dashboard
 
-When all days are To do, the opening shows gift art from “The Twelve Days of Christmas.” It counts down from the starting day to Day 1. Press `Space` or `Enter` to skip to Pipeline. If a day is already In progress or Complete, the tracker opens directly in Pipeline.
-
-To preview the countdown with your current progress, run:
-
-```sh
-cargo run -p workshop-tracker -- --preview-opening
-```
+Each launch starts with gift art from “The Twelve Days of Christmas” and counts down from the starting workshop day to Day 1. Press `Space` or `Enter` to skip to Pipeline.
 
 Press `p` for the dashboard, which shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
 
-![Dashboard shows Day 5 and its five gold rings. Pipeline returns to today and jumps to the highest completed day.](workshop-tracker/demo/dashboard.gif)
+![The tracker opens with the gift countdown. After skipping it, Dashboard shows Day 5 and its five gold rings, and Pipeline jumps between today and the highest completed day.](workshop-tracker/demo/dashboard.gif)
 
 ### Controls
 
