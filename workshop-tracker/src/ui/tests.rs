@@ -212,7 +212,7 @@ fn opening_counts_down_from_today_then_highlights_it_in_pipeline() {
 }
 
 #[test]
-fn github_progress_renders_the_fork_and_uses_its_completed_days() {
+fn github_progress_opens_with_the_countdown_and_shows_the_fork() {
     let repository = "mrojas54/Christmas2026_WiR";
     let mut statuses = [Status::ToDo; crate::progress::DAY_COUNT];
     statuses[..5].fill(Status::Complete);
@@ -221,8 +221,6 @@ fn github_progress_renders_the_fork_and_uses_its_completed_days() {
     let mut app = App::new(Progress::from_github(repository.to_owned(), statuses), date);
 
     app.start_opening(false);
-    assert_eq!(app.opening_day(), None);
-    app.start_opening(true);
     assert_eq!(app.opening_day(), Some(7));
     press(&mut app, KeyCode::Enter);
 
