@@ -1,4 +1,5 @@
 mod gifts;
+mod github;
 mod progress;
 mod ui;
 
@@ -63,7 +64,13 @@ impl App {
     }
 
     fn opening_day(&self) -> Option<usize> {
-        self.opening_frame.map(|frame| frame / FRAMES_PER_GIFT)
+        self.opening_frame
+            .and_then(|frame| self.starting_day.checked_sub(frame / FRAMES_PER_GIFT))
+    }
+
+    fn start_opening(&mut self, preview: bool) {
+        self.opening_frame =
+            (preview || self.progress.count(Status::ToDo) == DAY_COUNT).then_some(0);
     }
 
     fn advance_animation(&mut self) {
@@ -73,7 +80,7 @@ impl App {
         self.opening_frame = self
             .opening_frame
             .map(|frame| frame + 1)
-            .filter(|&frame| frame < FRAMES_PER_GIFT * DAY_COUNT);
+            .filter(|&frame| frame < FRAMES_PER_GIFT * (self.starting_day + 1));
     }
 
     fn handle_key(&mut self, key: KeyEvent, viewport: Size) -> bool {
@@ -113,7 +120,10 @@ impl App {
             }
             KeyCode::Home => self.selected_day = 0,
             KeyCode::End => self.selected_day = DAY_COUNT - 1,
-            KeyCode::Enter | KeyCode::Char(' ') if key.kind == KeyEventKind::Press => {
+            KeyCode::Enter | KeyCode::Char(' ')
+                if key.kind == KeyEventKind::Press
+                    && self.progress.github_repository().is_none() =>
+            {
                 let status = self.progress.status(day).next();
                 self.save_feedback = Some(match self.progress.set_status(day, status) {
                     Ok(SaveOutcome::Saved) => SaveFeedback::Saved {
@@ -137,10 +147,32 @@ impl App {
 }
 
 fn main() -> io::Result<()> {
-    let mut app = App::new(
-        Progress::load(progress_directory()?)?,
-        Local::now().date_naive(),
-    );
+    let mut local = false;
+    let mut preview_opening = false;
+    for argument in env::args_os().skip(1) {
+        match argument.to_str() {
+            Some("--local") => local = true,
+            Some("--preview-opening") => preview_opening = true,
+            Some("--help" | "-h") => {
+                println!("Usage: workshop-tracker [--local] [--preview-opening]");
+                return Ok(());
+            }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("Unknown argument: {}", argument.to_string_lossy()),
+                ));
+            }
+        }
+    }
+    let root = workshop_root()?;
+    let github_progress = if local { None } else { github::load(&root)? };
+    let progress = match github_progress {
+        Some(progress) => progress,
+        None => Progress::load(root.join(".workshop-progress"))?,
+    };
+    let mut app = App::new(progress, Local::now().date_naive());
+    app.start_opening(preview_opening);
     let mut terminal = ratatui::try_init()?;
     let result = run(&mut terminal, &mut app);
     let restored = ratatui::try_restore();
@@ -148,9 +180,6 @@ fn main() -> io::Result<()> {
 }
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
-    if app.progress.count(Status::ToDo) == DAY_COUNT {
-        app.opening_frame = Some(0);
-    }
     let mut last_tick = Instant::now();
     loop {
         let area = terminal.draw(|frame| ui::render(frame, app))?.area;
@@ -171,11 +200,11 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     }
 }
 
-fn progress_directory() -> io::Result<PathBuf> {
+fn workshop_root() -> io::Result<PathBuf> {
     let cwd = env::current_dir()?;
     let root = cwd
         .ancestors()
         .find(|directory| directory.join("workshop-tracker/Cargo.toml").is_file())
         .unwrap_or(&cwd);
-    Ok(root.join(".workshop-progress"))
+    Ok(root.to_path_buf())
 }

@@ -1,0 +1,204 @@
+//! Read exercise pull requests from the checkout's GitHub fork.
+
+use std::{io, path::Path, process::Command};
+
+use serde::Deserialize;
+
+use crate::progress::{DAY_COUNT, Progress, Status};
+
+const PER_PAGE: usize = 100;
+
+#[derive(Deserialize)]
+struct PullRequest {
+    head: Head,
+    state: String,
+    merged_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Head {
+    #[serde(rename = "ref")]
+    branch: String,
+    repo: Option<Repository>,
+}
+
+#[derive(Deserialize)]
+struct Repository {
+    full_name: String,
+}
+
+pub fn load(root: &Path) -> io::Result<Option<Progress>> {
+    if !root.join(".git").exists() {
+        return Ok(None);
+    }
+    let origin = Command::new("git")
+        .args(["config", "--get", "remote.origin.url"])
+        .current_dir(root)
+        .output()?;
+    if !origin.status.success() {
+        return Ok(None);
+    }
+    let origin = String::from_utf8_lossy(&origin.stdout);
+    let Some(repository) = repository_from_origin(&origin) else {
+        return Ok(None);
+    };
+
+    read_progress(repository).map(Some).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "GitHub progress for {repository}: {error}. Run with --local for checkout progress."
+            ),
+        )
+    })
+}
+
+fn repository_from_origin(origin: &str) -> Option<&str> {
+    let origin = origin.trim().trim_end_matches('/');
+    let path = [
+        "https://github.com/",
+        "git@github.com:",
+        "ssh://git@github.com/",
+    ]
+    .into_iter()
+    .find_map(|prefix| origin.strip_prefix(prefix))?;
+    let repository = path.strip_suffix(".git").unwrap_or(path);
+    let (owner, name) = repository.split_once('/')?;
+    let valid = |part: &str| {
+        !matches!(part, "" | "." | "..")
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    };
+    (valid(owner) && valid(name)).then_some(repository)
+}
+
+fn read_progress(repository: &str) -> io::Result<Progress> {
+    let mut statuses = [Status::ToDo; DAY_COUNT];
+    for page in 1.. {
+        let pulls = fetch_page(repository, page)?;
+        apply_pulls(&mut statuses, repository, &pulls);
+        if pulls.len() < PER_PAGE {
+            break;
+        }
+    }
+    Ok(Progress::from_github(repository.to_owned(), statuses))
+}
+
+fn fetch_page(repository: &str, page: usize) -> io::Result<Vec<PullRequest>> {
+    let url = format!(
+        "https://api.github.com/repos/{repository}/pulls?state=all&base=main&per_page={PER_PAGE}&page={page}"
+    );
+    let response = Command::new("curl")
+        .args([
+            "--disable",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--connect-timeout",
+            "5",
+            "--max-time",
+            "15",
+            "--header",
+            "Accept: application/vnd.github+json",
+            "--user-agent",
+            "Christmas2026_WiR workshop tracker",
+        ])
+        .arg(url)
+        .output()
+        .map_err(|error| io::Error::new(error.kind(), format!("Running curl: {error}")))?;
+    if !response.status.success() {
+        let message = String::from_utf8_lossy(&response.stderr);
+        return Err(io::Error::other(message.trim().to_owned()));
+    }
+    serde_json::from_slice(&response.stdout)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+fn apply_pulls(statuses: &mut [Status; DAY_COUNT], repository: &str, pulls: &[PullRequest]) {
+    for pull in pulls {
+        if !pull
+            .head
+            .repo
+            .as_ref()
+            .is_some_and(|head| head.full_name.eq_ignore_ascii_case(repository))
+        {
+            continue;
+        }
+        let Some(day) = day_index(&pull.head.branch) else {
+            continue;
+        };
+        if pull.merged_at.is_some() {
+            statuses[day] = Status::Complete;
+        } else if pull.state == "open" && statuses[day] == Status::ToDo {
+            statuses[day] = Status::InProgress;
+        }
+    }
+}
+
+fn day_index(branch: &str) -> Option<usize> {
+    let day = branch.strip_prefix("day-")?;
+    if day.len() != 2 || !day.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let day = day.parse().ok()?;
+    (1..=DAY_COUNT).contains(&day).then(|| day - 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FORK: &str = "mrojas54/Christmas2026_WiR";
+
+    #[test]
+    fn recognizes_the_fork_in_standard_git_origins() {
+        for origin in [
+            "https://github.com/mrojas54/Christmas2026_WiR.git\n",
+            "git@github.com:mrojas54/Christmas2026_WiR.git",
+            "ssh://git@github.com/mrojas54/Christmas2026_WiR",
+        ] {
+            assert_eq!(repository_from_origin(origin), Some(FORK));
+        }
+        for origin in [
+            "https://example.org/mrojas54/Christmas2026_WiR.git",
+            "https://github.com/mrojas54/Christmas2026_WiR/pull/5",
+            "https://github.com/mrojas54/..",
+        ] {
+            assert_eq!(repository_from_origin(origin), None);
+        }
+    }
+
+    #[test]
+    fn counts_only_open_or_merged_day_pulls_from_the_fork() {
+        let merged = Some("2026-12-06T17:00:00Z");
+        let response = [
+            ("day-01", FORK, "closed", merged),
+            ("day-01", FORK, "open", None),
+            ("day-02", FORK, "open", None),
+            ("day-03", FORK, "closed", None),
+            ("day-04", "someone/Christmas2026_WiR", "closed", merged),
+            ("day-05-fix", FORK, "closed", merged),
+            ("day-00", FORK, "closed", merged),
+            ("day-13", FORK, "closed", merged),
+            ("day-12", FORK, "open", None),
+            ("day-12", FORK, "closed", merged),
+        ]
+        .map(|(branch, repo, state, merged_at)| {
+            serde_json::json!({
+                "head": {"ref": branch, "repo": {"full_name": repo}},
+                "state": state,
+                "merged_at": merged_at
+            })
+        });
+        let pulls: Vec<PullRequest> = serde_json::from_value(serde_json::json!(response)).unwrap();
+        let mut statuses = [Status::ToDo; DAY_COUNT];
+        apply_pulls(&mut statuses, FORK, &pulls[..5]);
+        apply_pulls(&mut statuses, FORK, &pulls[5..]);
+        let mut expected = [Status::ToDo; DAY_COUNT];
+        expected[0] = Status::Complete;
+        expected[1] = Status::InProgress;
+        expected[11] = Status::Complete;
+        assert_eq!(statuses, expected);
+    }
+}
