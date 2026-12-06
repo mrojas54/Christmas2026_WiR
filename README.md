@@ -119,23 +119,29 @@ Run the tracker from the repository root. If you use `rustup`, it picks the vers
 cargo run -p workshop-tracker
 ```
 
+For a public GitHub checkout, the tracker uses `git` and `curl` to read pull requests from the repository configured as `origin` each time it starts. The footer shows the repository name. A merged `day-NN` pull request from that fork into `main` marks the day **Complete**. A day awaiting its first merge shows **In progress** while its pull request is open. Other days show **To do**.
+
 ### Delivery pipeline
 
 Pipeline lists each day's output and status, with the total completed at the top. The selected day's README path appears beside the list or below it in a narrow terminal. When the side panel is visible, it also shows the test command for the daily exercises. For Day 12, follow the project README.
 
-The line above the keyboard shortcuts previews the next status. Press `Space` or `Enter` to make that change. The tracker confirms which day and status it saved.
-
-![Day 5 changes from To do to In progress to Complete in Pipeline. The tracker confirms each save.](workshop-tracker/demo/pipeline.gif)
+![Pipeline shows Day 5 complete based on GitHub pull requests, then the terminal runs the Day 5 tests.](workshop-tracker/demo/pipeline.gif)
 
 ### Gift opening and dashboard
 
-When all days are To do, the tracker opens with about seven seconds of gift art from “The Twelve Days of Christmas.” Press `Space` or `Enter` to skip to Pipeline. If a day is already In progress or Complete, the tracker opens directly in Pipeline.
+When all days are To do, the opening shows gift art from “The Twelve Days of Christmas.” It counts down from the starting day to Day 1. Press `Space` or `Enter` to skip to Pipeline. If a day is already In progress or Complete, the tracker opens directly in Pipeline.
+
+To preview the countdown with your current progress, run:
+
+```sh
+cargo run -p workshop-tracker -- --preview-opening
+```
 
 Press `p` for the dashboard, which shows the selected day's gift and status, plus whether every earlier day is complete. For Day 1, that check shows Yes.
 
-![The gift opening with falling snow, followed by a change of selected day in the dashboard.](workshop-tracker/demo/dashboard.gif)
+![Dashboard shows Day 5 and its five gold rings. Pipeline returns to today and jumps to the highest completed day.](workshop-tracker/demo/dashboard.gif)
 
-### Controls and saving
+### Controls
 
 | Keys | Action |
 | --- | --- |
@@ -143,12 +149,22 @@ Press `p` for the dashboard, which shows the selected day's gift and status, plu
 | `←` / `→`, `↑` / `↓`, or `k` / `j` | Select the previous or next day |
 | `Home` / `End` | Jump to the first or last day |
 | `d` | Switch between the day the tracker opened on and the highest-numbered day marked Complete |
-| `Space` or `Enter` | Cycle through To do, In progress, and Complete |
+| `Space` or `Enter` in local mode | Cycle through To do, In progress, and Complete |
 | `s` | Toggle snowfall |
 | `p` | Switch between the dashboard and the pipeline |
 | `q`, `Esc`, or `Ctrl+C` | Quit |
 
-The tracker saves each status change in `.workshop-progress/` at the repository root. From December 1 through 12, it opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete. With no completed days, `d` keeps the day you're viewing selected.
+From December 1 through 12, the tracker opens on the day that matches your local date. Outside that window, it opens on the first unfinished day, or Day 12 when all days are complete. With no completed days, `d` keeps the day you're viewing selected.
+
+### Local progress
+
+To use a checklist stored in the checkout, run:
+
+```sh
+cargo run -p workshop-tracker -- --local
+```
+
+This mode is also used for checkouts without a GitHub origin. The line above the keyboard shortcuts previews the next status. Press `Space` or `Enter` to make the change. The tracker saves it in `.workshop-progress/` at the repository root and confirms which day and status it saved.
 
 If a save fails, the tracker keeps the current status and shows the reason when it fits on screen.
 
