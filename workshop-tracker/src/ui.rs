@@ -379,6 +379,71 @@ mod tests {
     const DECEMBER_4: NaiveDate = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
 
     #[test]
+    fn pipeline_explains_the_selected_day_and_its_next_action() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
+        progress.set_status(0, Status::Complete).unwrap();
+        progress.set_status(1, Status::InProgress).unwrap();
+        let app = App::new(progress, DECEMBER_4);
+
+        let view = dashboard(&app, 80, 24);
+        assert!(view.contains("1/12 complete"), "{view}");
+        assert!(view.contains("Day 04 · Today"), "{view}");
+        assert!(view.contains("day-04/README.md"), "{view}");
+        assert!(view.contains("cargo test -p day-04"), "{view}");
+        assert!(view.contains("Space To do → In progress"), "{view}");
+    }
+
+    #[test]
+    fn compact_pipeline_confirms_a_save_and_shows_the_next_status() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let progress = Progress::load(directory.clone()).unwrap();
+        let mut app = App::new(progress, BEFORE_WORKSHOP);
+        let viewport = Size::new(30, 10);
+
+        for key in [KeyCode::End, KeyCode::Enter] {
+            app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), viewport);
+        }
+
+        let view = dashboard(&app, viewport.width, viewport.height);
+        assert!(view.contains("> 12  letters online"), "{view}");
+        assert!(view.contains("Saved Day 12 · In progress"), "{view}");
+        assert!(view.contains("Space In progress → Complete"), "{view}");
+        assert!(view.contains("p Dashboard"), "{view}");
+        assert_eq!(
+            Progress::load(directory).unwrap().status(11),
+            Status::InProgress
+        );
+    }
+
+    #[test]
+    fn an_edit_from_another_window_explains_how_to_retry() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().to_path_buf();
+        let mut other_window = Progress::load(directory.clone()).unwrap();
+        let mut app = App::new(Progress::load(directory.clone()).unwrap(), DECEMBER_4);
+
+        other_window.set_status(3, Status::InProgress).unwrap();
+        press(&mut app, KeyCode::Enter);
+
+        let view = dashboard(&app, 80, 24);
+        assert!(view.contains("Day 04 reloaded."), "{view}");
+        assert!(view.contains("Press Space again"), "{view}");
+        assert!(view.contains("Space In progress → Complete"), "{view}");
+        assert_eq!(
+            Progress::load(directory.clone()).unwrap().status(3),
+            Status::InProgress
+        );
+
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            Progress::load(directory).unwrap().status(3),
+            Status::Complete
+        );
+    }
+
+    #[test]
     fn dashboard_shows_progress_and_checks_only_days_before_the_selection() {
         let temp = tempfile::tempdir().unwrap();
         let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();
