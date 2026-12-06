@@ -1,3 +1,5 @@
+//! Renders Pipeline, Dashboard, and their shared selected-day panel.
+
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Margin, Rect},

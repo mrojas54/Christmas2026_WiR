@@ -1,3 +1,5 @@
+//! Chooses the active view and lays out the tracker screen.
+
 mod art;
 mod controls;
 mod views;

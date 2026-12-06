@@ -1,3 +1,5 @@
+//! Renders keyboard hints, the next status change, and save feedback.
+
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},

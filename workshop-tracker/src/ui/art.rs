@@ -1,3 +1,5 @@
+//! Draws the full gift illustrations and snowfall around the screen content.
+
 use ratatui::{
     Frame,
     layout::{Position, Rect},
