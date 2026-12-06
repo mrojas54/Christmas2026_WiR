@@ -54,7 +54,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     frame.render_widget(Block::new().style(Style::new().bg(NIGHT)), full);
     if !fits(full.as_size()) {
         frame.render_widget(
-            Paragraph::new("Resize for progress\n30 × 10 minimum   q Quit")
+            Paragraph::new("Resize to 30 × 10\nq Quit")
                 .fg(CREAM)
                 .centered(),
             full,
@@ -413,14 +413,18 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) {
 
     if wide {
         let [rule, update, keys] = Layout::vertical([Constraint::Length(1); 3]).areas(area);
-        frame.render_widget(
-            Line::from("─".repeat(usize::from(area.width)).fg(BORDER)),
-            rule,
-        );
         let [edit, feedback] =
             Layout::horizontal([Constraint::Length(30), Constraint::Fill(1)]).areas(update);
+        if matches!(&app.save_feedback, Some(SaveFeedback::Error { .. })) {
+            frame.render_widget(save_note(app, rule.width), rule);
+        } else {
+            frame.render_widget(
+                Line::from("─".repeat(usize::from(area.width)).fg(BORDER)),
+                rule,
+            );
+            frame.render_widget(save_note(app, feedback.width), feedback);
+        }
         frame.render_widget(action, edit);
-        frame.render_widget(save_note(app, feedback.width), feedback);
         frame.render_widget(
             Line::from_iter(
                 controls
@@ -474,7 +478,14 @@ fn draw_snow(frame: &mut Frame, area: Rect, content: Rect, app: &App) {
     if !app.snow {
         return;
     }
-    let width = usize::from(area.width);
+    // Sample the side gutters directly when there are no rows outside the content.
+    let gutter_only = area.height == content.height;
+    let width = usize::from(if gutter_only {
+        area.width - content.width
+    } else {
+        area.width
+    });
+    let left_gutter = usize::from(content.left() - area.left());
     let height = usize::from(area.height);
     let count = (width * height).div_ceil(105).clamp(2, 26);
     for index in 0..count {
@@ -488,11 +499,16 @@ fn draw_snow(frame: &mut Frame, area: Rect, content: Rect, app: &App) {
         if y >= height {
             continue;
         }
-        let x = (index * 29 + index * index * 13 + fall / 4) % width;
+        let drift = (index * 29 + index * index * 13 + fall / 4) % width;
+        let x = if gutter_only && drift >= left_gutter {
+            drift + usize::from(content.width)
+        } else {
+            drift
+        };
         let point = Position::new(area.x + x as u16, area.y + y as u16);
         let beside_content =
             point.x.saturating_add(1) < content.left() || point.x > content.right();
-        if beside_content || point.y < content.top() || point.y >= content.bottom() {
+        if gutter_only || beside_content || point.y < content.top() || point.y >= content.bottom() {
             frame
                 .buffer_mut()
                 .set_string(point.x, point.y, flake, Style::new().fg(color));
@@ -804,7 +820,7 @@ mod tests {
         let directory = temp.path().join("progress");
         let mut app = App::new(Progress::load(directory.clone()).unwrap(), BEFORE_WORKSHOP);
         let small = Size::new(24, 7);
-        assert!(dashboard(&app, small.width, small.height).contains("Resize for progress"));
+        assert!(dashboard(&app, small.width, small.height).contains("Resize to 30 × 10"));
 
         for key in [KeyCode::End, KeyCode::Enter, KeyCode::Char(' ')] {
             assert!(!app.handle_key(KeyEvent::new(key, KeyModifiers::NONE), small));
@@ -835,6 +851,7 @@ mod tests {
         for (width, height) in [(18, 7), (20, 9)] {
             let view = dashboard(&app, width, height);
             assert!(view.contains("q Quit"), "{width}×{height}:\n{view}");
+            assert!(view.contains("30 × 10"), "{width}×{height}:\n{view}");
         }
     }
 
