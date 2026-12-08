@@ -107,8 +107,11 @@ fn fetch_page(repository: &str, page: usize) -> io::Result<Vec<PullRequest>> {
         let message = String::from_utf8_lossy(&response.stderr);
         return Err(io::Error::other(message.trim().to_owned()));
     }
-    serde_json::from_slice(&response.stdout)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    parse_response(&response.stdout)
+}
+
+fn parse_response(body: &[u8]) -> io::Result<Vec<PullRequest>> {
+    serde_json::from_slice(body).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 fn apply_pulls(statuses: &mut [Status; DAY_COUNT], repository: &str, pulls: &[PullRequest]) {
@@ -151,6 +154,8 @@ mod tests {
     fn recognizes_the_fork_in_standard_git_origins() {
         for origin in [
             format!("https://github.com/{FORK}.git\n"),
+            format!("https://fixture-token@github.com/{FORK}.git"),
+            format!("https://fixture-user:fixture-secret@github.com/{FORK}.git"),
             format!("git@github.com:{FORK}.git"),
             format!("ssh://git@github.com/{FORK}"),
         ] {
@@ -164,10 +169,57 @@ mod tests {
         }
         for origin in [
             format!("https://example.org/{FORK}.git"),
+            format!("https://github.com@elsewhere.example/{FORK}.git"),
             format!("https://github.com/{FORK}/pull/5"),
             "https://github.com/learner/..".to_owned(),
         ] {
             assert_eq!(repository_from_origin(&origin), None);
+        }
+    }
+
+    #[test]
+    fn skips_github_progress_for_the_original_workshop_checkout() {
+        let checkout = git_checkout(&[(
+            "remote.origin.url",
+            "https://github.com/carolinemorton/christmas2026_wir.git",
+        )]);
+
+        assert_eq!(origin_repository(checkout.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn parses_pulls_before_the_http_status() {
+        assert!(parse_response(b"[]\n200").unwrap().is_empty());
+    }
+
+    #[test]
+    fn distinguishes_rate_limits_and_other_github_errors() {
+        for (status, body, expected) in [
+            (
+                403,
+                r#"{"message":"API rate limit exceeded for 192.0.2.1"}"#,
+                "GitHub rate limit reached (HTTP 403)",
+            ),
+            (
+                403,
+                r#"{"message":"You have exceeded a secondary rate limit"}"#,
+                "GitHub rate limit reached (HTTP 403)",
+            ),
+            (429, "{}", "GitHub rate limit reached (HTTP 429)"),
+            (401, "{}", "GitHub rejected the token (HTTP 401)"),
+            (403, "{}", "GitHub denied access (HTTP 403)"),
+            (404, "{}", "GitHub repository missing or private (HTTP 404)"),
+            (
+                301,
+                "Moved Permanently",
+                "GitHub redirected the request (HTTP 301). Update origin.",
+            ),
+        ] {
+            let response = format!("{body}\n{status}");
+            let error = parse_response(response.as_bytes())
+                .err()
+                .expect("expected a GitHub HTTP error");
+            assert_eq!(error.to_string(), expected);
         }
     }
 

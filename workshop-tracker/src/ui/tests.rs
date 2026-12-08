@@ -231,8 +231,11 @@ fn github_progress_opens_with_the_countdown_and_shows_the_fork() {
         pipeline.contains(&format!("GitHub · {repository}")),
         "{pipeline}"
     );
+    let hint = "PRs · --local for checklist";
+    assert!(pipeline.contains(hint), "{pipeline}");
     let compact = screen_text(&app, 30, 10);
     assert!(compact.contains("GitHub PR progress"), "{compact}");
+    assert!(compact.contains(hint), "{compact}");
     assert!(compact.contains("q Quit"), "{compact}");
 
     press(&mut app, KeyCode::Char('d'));
@@ -240,6 +243,7 @@ fn github_progress_opens_with_the_countdown_and_shows_the_fork() {
     press(&mut app, KeyCode::Char(' '));
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.progress.status(4), Status::Complete);
+    assert!(screen_text(&app, 30, 10).contains(hint));
     assert!(app.save_feedback.is_none());
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(app.selected_day, 7);
@@ -260,6 +264,8 @@ fn failed_github_lookup_opens_the_saved_local_checklist() {
     let opening = screen_text(&app, 80, 24);
     assert!(opening.contains("Space Skip to Pipeline"), "{opening}");
     press(&mut app, KeyCode::Enter);
+    let wide = screen_text(&app, 80, 24);
+    assert!(wide.contains("curl is unavailable"), "{wide}");
     for (width, height) in [(80, 24), (30, 10)] {
         let pipeline = screen_text(&app, width, height);
         assert!(pipeline.contains("1/12 complete"), "{pipeline}");
