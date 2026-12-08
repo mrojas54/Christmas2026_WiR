@@ -145,23 +145,29 @@ fn day_index(branch: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    const FORK: &str = "mrojas54/Christmas2026_WiR";
+    const FORK: &str = "learner/workshop";
 
     #[test]
     fn recognizes_the_fork_in_standard_git_origins() {
         for origin in [
-            "https://github.com/mrojas54/Christmas2026_WiR.git\n",
-            "git@github.com:mrojas54/Christmas2026_WiR.git",
-            "ssh://git@github.com/mrojas54/Christmas2026_WiR",
+            format!("https://github.com/{FORK}.git\n"),
+            format!("git@github.com:{FORK}.git"),
+            format!("ssh://git@github.com/{FORK}"),
         ] {
-            assert_eq!(repository_from_origin(origin), Some(FORK));
+            assert_eq!(repository_from_origin(&origin), Some(FORK));
+        }
+        if let Ok(origin) = std::env::var("GITHUB_REPO_REMOTE_ORIGIN") {
+            assert!(
+                repository_from_origin(&origin).is_some(),
+                "GITHUB_REPO_REMOTE_ORIGIN must be a GitHub remote URL"
+            );
         }
         for origin in [
-            "https://example.org/mrojas54/Christmas2026_WiR.git",
-            "https://github.com/mrojas54/Christmas2026_WiR/pull/5",
-            "https://github.com/mrojas54/..",
+            format!("https://example.org/{FORK}.git"),
+            format!("https://github.com/{FORK}/pull/5"),
+            "https://github.com/learner/..".to_owned(),
         ] {
-            assert_eq!(repository_from_origin(origin), None);
+            assert_eq!(repository_from_origin(&origin), None);
         }
     }
 
@@ -221,33 +227,47 @@ mod tests {
     #[test]
     fn counts_only_open_or_merged_day_pulls_from_the_fork() {
         let merged = Some("2026-12-06T17:00:00Z");
-        let response = [
-            ("day-01", FORK, "closed", merged),
-            ("day-01", FORK, "open", None),
-            ("day-02", FORK, "open", None),
-            ("day-03", FORK, "closed", None),
-            ("day-04", "someone/Christmas2026_WiR", "closed", merged),
-            ("day-05-fix", FORK, "closed", merged),
-            ("day-00", FORK, "closed", merged),
-            ("day-13", FORK, "closed", merged),
-            ("day-12", FORK, "open", None),
-            ("day-12", FORK, "closed", merged),
-        ]
-        .map(|(branch, repo, state, merged_at)| {
-            serde_json::json!({
-                "head": {"ref": branch, "repo": {"full_name": repo}},
-                "state": state,
-                "merged_at": merged_at
+        let day_branch = |day| format!("day-{day:02}");
+        let mut fixtures: Vec<_> = (1..=DAY_COUNT)
+            .map(|day| {
+                let (repo, state, merged_at) = match day {
+                    1 => (FORK, "closed", merged),
+                    2 => (FORK, "open", None),
+                    4 => ("someone/workshop", "closed", merged),
+                    _ => (FORK, "closed", None),
+                };
+                (day_branch(day), repo, state, merged_at)
             })
-        });
-        let pulls: Vec<PullRequest> = serde_json::from_value(serde_json::json!(response)).unwrap();
+            .collect();
+        fixtures.extend([
+            (day_branch(1), FORK, "open", None),
+            (format!("{}-fix", day_branch(5)), FORK, "closed", merged),
+            (day_branch(0), FORK, "closed", merged),
+            (day_branch(DAY_COUNT + 1), FORK, "closed", merged),
+            (day_branch(DAY_COUNT), FORK, "open", None),
+            (day_branch(DAY_COUNT), FORK, "closed", merged),
+        ]);
+
+        let response = fixtures
+            .into_iter()
+            .map(|(branch, repo, state, merged_at)| {
+                serde_json::json!({
+                    "head": {"ref": branch, "repo": {"full_name": repo}},
+                    "state": state,
+                    "merged_at": merged_at
+                })
+            })
+            .collect();
+        let pulls: Vec<PullRequest> =
+            serde_json::from_value(serde_json::Value::Array(response)).unwrap();
         let mut statuses = [Status::ToDo; DAY_COUNT];
-        apply_pulls(&mut statuses, FORK, &pulls[..5]);
-        apply_pulls(&mut statuses, FORK, &pulls[5..]);
+        let (first_page, second_page) = pulls.split_at(DAY_COUNT);
+        apply_pulls(&mut statuses, FORK, first_page);
+        apply_pulls(&mut statuses, FORK, second_page);
         let mut expected = [Status::ToDo; DAY_COUNT];
         expected[0] = Status::Complete;
         expected[1] = Status::InProgress;
-        expected[11] = Status::Complete;
+        expected[DAY_COUNT - 1] = Status::Complete;
         assert_eq!(statuses, expected);
     }
 }
