@@ -1,12 +1,18 @@
 //! Read exercise pull requests from the checkout's GitHub fork.
 
-use std::{io, path::Path, process::Command};
+use std::{
+    env,
+    io::{self, Write},
+    path::Path,
+    process::{Command, Stdio},
+};
 
 use serde::Deserialize;
 
 use crate::progress::{DAY_COUNT, Progress, Status};
 
 const PER_PAGE: usize = 100;
+const ORIGINAL_WORKSHOP: &str = "CarolineMorton/Christmas2026_WiR";
 
 #[derive(Deserialize)]
 struct PullRequest {
@@ -31,6 +37,7 @@ pub fn load(root: &Path) -> io::Result<Option<Progress>> {
     let Some(repository) = origin_repository(root)? else {
         return Ok(None);
     };
+    eprintln!("Reading GitHub progress…");
     read_progress(&repository).map(Some)
 }
 
@@ -46,18 +53,24 @@ fn origin_repository(root: &Path) -> io::Result<Option<String>> {
         return Ok(None);
     }
     let origin = String::from_utf8_lossy(&origin.stdout);
-    Ok(repository_from_origin(&origin).map(str::to_owned))
+    Ok(repository_from_origin(&origin)
+        .filter(|repository| !repository.eq_ignore_ascii_case(ORIGINAL_WORKSHOP))
+        .map(str::to_owned))
 }
 
 fn repository_from_origin(origin: &str) -> Option<&str> {
     let origin = origin.trim().trim_end_matches('/');
-    let path = [
-        "https://github.com/",
-        "git@github.com:",
-        "ssh://git@github.com/",
-    ]
-    .into_iter()
-    .find_map(|prefix| origin.strip_prefix(prefix))?;
+    let path = if let Some(https) = origin.strip_prefix("https://") {
+        let (authority, path) = https.split_once('/')?;
+        let host = authority
+            .rsplit_once('@')
+            .map_or(authority, |(_, host)| host);
+        host.eq_ignore_ascii_case("github.com").then_some(path)?
+    } else {
+        ["git@github.com:", "ssh://git@github.com/"]
+            .into_iter()
+            .find_map(|prefix| origin.strip_prefix(prefix))?
+    };
     let repository = path.strip_suffix(".git").unwrap_or(path);
     let (owner, name) = repository.split_once('/')?;
     let valid = |part: &str| {
@@ -70,9 +83,10 @@ fn repository_from_origin(origin: &str) -> Option<&str> {
 }
 
 fn read_progress(repository: &str) -> io::Result<Progress> {
+    let token = github_token();
     let mut statuses = [Status::ToDo; DAY_COUNT];
     for page in 1.. {
-        let pulls = fetch_page(repository, page)?;
+        let pulls = fetch_page(repository, page, token.as_deref())?;
         apply_pulls(&mut statuses, repository, &pulls);
         if pulls.len() < PER_PAGE {
             break;
@@ -81,37 +95,120 @@ fn read_progress(repository: &str) -> io::Result<Progress> {
     Ok(Progress::from_github(repository.to_owned(), statuses))
 }
 
-fn fetch_page(repository: &str, page: usize) -> io::Result<Vec<PullRequest>> {
+fn github_token() -> Option<String> {
+    let usable_token = |value: String| {
+        let token = value.trim();
+        (!token.is_empty() && token.bytes().all(|byte| byte.is_ascii_graphic()))
+            .then(|| token.to_owned())
+    };
+    env::var("GITHUB_TOKEN")
+        .ok()
+        .and_then(usable_token)
+        .or_else(|| {
+            let output = Command::new("gh")
+                .args(["auth", "token", "--hostname", "github.com"])
+                .env("GH_PROMPT_DISABLED", "1")
+                .output()
+                .ok()?;
+            if !output.status.success() {
+                return None;
+            }
+            usable_token(String::from_utf8(output.stdout).ok()?)
+        })
+}
+
+fn fetch_page(repository: &str, page: usize, token: Option<&str>) -> io::Result<Vec<PullRequest>> {
     let url = format!(
         "https://api.github.com/repos/{repository}/pulls?state=all&base=main&per_page={PER_PAGE}&page={page}"
     );
-    let response = Command::new("curl")
-        .args([
-            "--disable",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--connect-timeout",
-            "5",
-            "--max-time",
-            "15",
-            "--header",
-            "Accept: application/vnd.github+json",
-            "--user-agent",
-            "Christmas2026_WiR workshop tracker",
-        ])
-        .arg(url)
-        .output()
-        .map_err(|error| io::Error::new(error.kind(), format!("Running curl: {error}")))?;
-    if !response.status.success() {
-        let message = String::from_utf8_lossy(&response.stderr);
-        return Err(io::Error::other(message.trim().to_owned()));
+    let mut curl = Command::new("curl");
+    curl.args([
+        "--disable",
+        "--silent",
+        "--connect-timeout",
+        "5",
+        "--max-time",
+        "15",
+        "--header",
+        "Accept: application/vnd.github+json",
+        "--user-agent",
+        "Christmas2026_WiR workshop tracker",
+        "--write-out",
+        "\n%{http_code}",
+    ]);
+    if token.is_some() {
+        curl.args(["--header", "@-"]).stdin(Stdio::piped());
+    } else {
+        curl.stdin(Stdio::null());
     }
+    let mut request = curl
+        .arg(url)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| io::Error::new(error.kind(), format!("Could not start curl ({error})")))?;
+    let authorization = token.map(|token| {
+        let mut headers = request.stdin.take().expect("piped curl headers");
+        writeln!(headers, "Authorization: Bearer {token}")
+    });
+    let response = request.wait_with_output()?;
+    if !response.status.success() {
+        let message = match response.status.code() {
+            Some(6) => "Could not resolve GitHub".to_owned(),
+            Some(7) => "Could not connect to GitHub".to_owned(),
+            Some(28) => "GitHub request timed out".to_owned(),
+            Some(code) => format!("GitHub request failed (curl {code})"),
+            None => "GitHub request ended early".to_owned(),
+        };
+        return Err(io::Error::other(message));
+    }
+    authorization.transpose()?;
     parse_response(&response.stdout)
 }
 
-fn parse_response(body: &[u8]) -> io::Result<Vec<PullRequest>> {
-    serde_json::from_slice(body).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+fn parse_response(output: &[u8]) -> io::Result<Vec<PullRequest>> {
+    let mut parts = output.rsplitn(2, |byte| *byte == b'\n');
+    let status = parts
+        .next()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(|text| text.parse::<u16>().ok());
+    let (Some(status), Some(body)) = (status, parts.next()) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "GitHub response omitted its HTTP status",
+        ));
+    };
+    if !(200..300).contains(&status) {
+        return Err(response_error(status, body));
+    }
+    serde_json::from_slice(body).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "GitHub returned invalid pull request data",
+        )
+    })
+}
+
+fn response_error(status: u16, body: &[u8]) -> io::Error {
+    #[derive(Deserialize)]
+    struct ApiError {
+        message: String,
+    }
+
+    let (reason, hint) = match status {
+        300..=399 => ("redirected the request", ". Update origin."),
+        401 => ("rejected the token", ""),
+        403 if serde_json::from_slice::<ApiError>(body)
+            .is_ok_and(|error| error.message.to_ascii_lowercase().contains("rate limit")) =>
+        {
+            ("rate limit reached", "")
+        }
+        403 => ("denied access", ""),
+        404 => ("repository missing or private", ""),
+        429 => ("rate limit reached", ""),
+        _ => ("request failed", ""),
+    };
+    io::Error::other(format!("GitHub {reason} (HTTP {status}){hint}"))
 }
 
 fn apply_pulls(statuses: &mut [Status; DAY_COUNT], repository: &str, pulls: &[PullRequest]) {
@@ -161,12 +258,6 @@ mod tests {
         ] {
             assert_eq!(repository_from_origin(&origin), Some(FORK));
         }
-        if let Ok(origin) = std::env::var("GITHUB_REPO_REMOTE_ORIGIN") {
-            assert!(
-                repository_from_origin(&origin).is_some(),
-                "GITHUB_REPO_REMOTE_ORIGIN must be a GitHub remote URL"
-            );
-        }
         for origin in [
             format!("https://example.org/{FORK}.git"),
             format!("https://github.com@elsewhere.example/{FORK}.git"),
@@ -175,6 +266,17 @@ mod tests {
         ] {
             assert_eq!(repository_from_origin(&origin), None);
         }
+    }
+
+    #[test]
+    #[ignore = "requires GITHUB_REPO_REMOTE_ORIGIN"]
+    fn recognizes_the_configured_git_origin() {
+        let origin = env::var("GITHUB_REPO_REMOTE_ORIGIN")
+            .expect("set GITHUB_REPO_REMOTE_ORIGIN to a GitHub remote URL");
+        assert!(
+            repository_from_origin(&origin).is_some(),
+            "GITHUB_REPO_REMOTE_ORIGIN must be a GitHub remote URL"
+        );
     }
 
     #[test]

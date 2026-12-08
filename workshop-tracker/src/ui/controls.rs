@@ -34,6 +34,7 @@ pub(super) fn draw_opening_footer(frame: &mut Frame, area: Rect, day: usize) {
 
 pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) {
     let github = app.progress.github_repository();
+    let github_note = "PRs · --local for checklist".fg(MUTED);
     let action = match github {
         Some(repository) if repository.len() + 9 <= usize::from(area.width) => {
             Line::from(vec!["GitHub · ".fg(GOLD), repository.fg(CREAM)])
@@ -79,6 +80,10 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) 
         let has_error = matches!(&app.save_feedback, Some(SaveFeedback::Error { .. }));
         let separator = if has_error {
             save_note(app, rule.width)
+        } else if let Some(error) = &app.github_error {
+            Line::from(error.to_string().fg(GOLD))
+        } else if github.is_some() {
+            Line::from(github_note)
         } else {
             Line::from("─".repeat(usize::from(area.width)).fg(BORDER))
         };
@@ -105,7 +110,7 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) 
         );
     } else {
         let feedback = match github {
-            Some(_) => Line::default(),
+            Some(_) => Line::from(github_note),
             None => save_note(app, area.width),
         };
         frame.render_widget(
@@ -142,7 +147,7 @@ fn save_note(app: &App, width: u16) -> Line<'_> {
             };
             Line::from(message.fg(RED))
         }
-        None if app.github_unavailable => Line::from("GitHub unavailable · Local".fg(GOLD)),
+        None if app.github_error.is_some() => Line::from("GitHub unavailable · Local".fg(GOLD)),
         None => Line::from("Changes save automatically".fg(MUTED)),
     }
 }
