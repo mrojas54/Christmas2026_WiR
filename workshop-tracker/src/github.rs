@@ -28,6 +28,20 @@ struct Repository {
 }
 
 pub fn load(root: &Path) -> io::Result<Option<Progress>> {
+    let Some(repository) = origin_repository(root)? else {
+        return Ok(None);
+    };
+    read_progress(&repository).map(Some).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "GitHub progress for {repository}: {error}. Run with --local for checkout progress."
+            ),
+        )
+    })
+}
+
+fn origin_repository(root: &Path) -> io::Result<Option<String>> {
     if !root.join(".git").exists() {
         return Ok(None);
     }
@@ -39,18 +53,7 @@ pub fn load(root: &Path) -> io::Result<Option<Progress>> {
         return Ok(None);
     }
     let origin = String::from_utf8_lossy(&origin.stdout);
-    let Some(repository) = repository_from_origin(&origin) else {
-        return Ok(None);
-    };
-
-    read_progress(repository).map(Some).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!(
-                "GitHub progress for {repository}: {error}. Run with --local for checkout progress."
-            ),
-        )
-    })
+    Ok(repository_from_origin(&origin).map(str::to_owned))
 }
 
 fn repository_from_origin(origin: &str) -> Option<&str> {
@@ -167,6 +170,59 @@ mod tests {
         ] {
             assert_eq!(repository_from_origin(origin), None);
         }
+    }
+
+    #[test]
+    fn chooses_the_first_fetch_url_when_origin_has_multiple_urls() {
+        let checkout = git_checkout(&[
+            (
+                "remote.origin.url",
+                "https://github.com/member/workshop.git",
+            ),
+            (
+                "remote.origin.url",
+                "https://github.com/mirror/workshop.git",
+            ),
+        ]);
+
+        assert_eq!(
+            origin_repository(checkout.path()).unwrap().as_deref(),
+            Some("member/workshop")
+        );
+    }
+
+    #[test]
+    fn resolves_origin_aliases_with_git_rewrite_rules() {
+        let checkout = git_checkout(&[
+            ("remote.origin.url", "workshop:member/workshop.git"),
+            ("url.https://github.com/.insteadOf", "workshop:"),
+        ]);
+
+        assert_eq!(
+            origin_repository(checkout.path()).unwrap().as_deref(),
+            Some("member/workshop")
+        );
+    }
+
+    fn git_checkout(config: &[(&str, &str)]) -> tempfile::TempDir {
+        let checkout = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git")
+                .args(args)
+                .current_dir(checkout.path())
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "--quiet"]);
+        for &(key, value) in config {
+            git(&["config", "--local", "--add", key, value]);
+        }
+        checkout
     }
 
     #[test]

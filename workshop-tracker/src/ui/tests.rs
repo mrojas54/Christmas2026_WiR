@@ -246,6 +246,37 @@ fn github_progress_opens_with_the_countdown_and_shows_the_fork() {
 }
 
 #[test]
+fn failed_github_lookup_opens_the_saved_local_checklist() {
+    let checkout = tempfile::tempdir().unwrap();
+    let directory = checkout.path().join(".workshop-progress");
+    let mut local = Progress::load(directory.clone()).unwrap();
+    local.set_status(0, Status::Complete).unwrap();
+    let lookup = Err(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        "curl is unavailable",
+    ));
+    let mut app = App::for_launch(checkout.path(), DECEMBER_4, lookup).unwrap();
+
+    let opening = screen_text(&app, 80, 24);
+    assert!(opening.contains("Space Skip to Pipeline"), "{opening}");
+    press(&mut app, KeyCode::Enter);
+    for (width, height) in [(80, 24), (30, 10)] {
+        let pipeline = screen_text(&app, width, height);
+        assert!(pipeline.contains("1/12 complete"), "{pipeline}");
+        assert!(
+            pipeline.contains("GitHub unavailable · Local"),
+            "{pipeline}"
+        );
+    }
+
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(
+        Progress::load(directory).unwrap().status(3),
+        Status::InProgress
+    );
+}
+
+#[test]
 fn day_key_toggles_between_the_calendar_day_and_last_completed_day() {
     let temp = tempfile::tempdir().unwrap();
     let mut progress = Progress::load(temp.path().to_path_buf()).unwrap();

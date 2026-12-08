@@ -5,7 +5,7 @@ mod ui;
 
 use std::{
     env, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -61,6 +61,20 @@ impl App {
             opening_frame: None,
             save_feedback: None,
         }
+    }
+
+    fn for_launch(
+        root: &Path,
+        today: NaiveDate,
+        github_progress: io::Result<Option<Progress>>,
+    ) -> io::Result<Self> {
+        let progress = match github_progress? {
+            Some(progress) => progress,
+            None => Progress::load(root.join(".workshop-progress"))?,
+        };
+        let mut app = Self::new(progress, today);
+        app.start_opening();
+        Ok(app)
     }
 
     fn opening_day(&self) -> Option<usize> {
@@ -164,13 +178,8 @@ fn main() -> io::Result<()> {
         }
     }
     let root = workshop_root()?;
-    let github_progress = if local { None } else { github::load(&root)? };
-    let progress = match github_progress {
-        Some(progress) => progress,
-        None => Progress::load(root.join(".workshop-progress"))?,
-    };
-    let mut app = App::new(progress, Local::now().date_naive());
-    app.start_opening();
+    let github_progress = if local { Ok(None) } else { github::load(&root) };
+    let mut app = App::for_launch(&root, Local::now().date_naive(), github_progress)?;
     let mut terminal = ratatui::try_init()?;
     let result = run(&mut terminal, &mut app);
     let restored = ratatui::try_restore();
