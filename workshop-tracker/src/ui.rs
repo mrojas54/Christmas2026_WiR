@@ -2,6 +2,7 @@
 
 mod art;
 mod controls;
+mod diagrams;
 mod views;
 
 #[cfg(test)]
@@ -57,6 +58,9 @@ pub fn render(frame: &mut Frame, app: &App) {
     let opening = app.opening_day();
     let (max_width, max_height) = if opening.is_some() {
         (44, 10)
+    } else if app.pipeline {
+        // Leave room for all stages and the widest README diagram below them.
+        (136, 30)
     } else {
         (96, 21)
     };
