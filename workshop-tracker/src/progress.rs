@@ -55,8 +55,14 @@ pub enum SaveOutcome {
 }
 
 #[derive(Debug)]
+enum Source {
+    Local(PathBuf),
+    GitHub(String),
+}
+
+#[derive(Debug)]
 pub struct Progress {
-    directory: PathBuf,
+    source: Source,
     statuses: [Status; DAY_COUNT],
 }
 
@@ -64,9 +70,23 @@ impl Progress {
     pub fn load(directory: PathBuf) -> io::Result<Self> {
         let statuses = load_statuses(&directory)?;
         Ok(Self {
-            directory,
+            source: Source::Local(directory),
             statuses,
         })
+    }
+
+    pub fn from_github(repository: String, statuses: [Status; DAY_COUNT]) -> Self {
+        Self {
+            source: Source::GitHub(repository),
+            statuses,
+        }
+    }
+
+    pub fn github_repository(&self) -> Option<&str> {
+        match &self.source {
+            Source::Local(_) => None,
+            Source::GitHub(repository) => Some(repository),
+        }
     }
 
     pub fn status(&self, day: usize) -> Status {
@@ -93,26 +113,29 @@ impl Progress {
     }
 
     pub fn set_status(&mut self, day: usize, status: Status) -> io::Result<SaveOutcome> {
-        fs::create_dir_all(&self.directory)?;
+        let Source::Local(directory) = &self.source else {
+            return Err(io::Error::other("GitHub progress comes from pull requests"));
+        };
+        fs::create_dir_all(directory)?;
         // Keep the lock on a separate file so replacing a day record cannot release it.
         let lock = fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(self.directory.join(".lock"))?;
+            .open(directory.join(".lock"))?;
         fs4::FileExt::lock(&lock)?;
 
-        let mut saved = load_statuses(&self.directory)?;
+        let mut saved = load_statuses(directory)?;
         if saved[day] != self.statuses[day] {
             self.statuses = saved;
             return Ok(SaveOutcome::Refreshed);
         }
 
-        let mut temp = tempfile::NamedTempFile::new_in(&self.directory)?;
+        let mut temp = tempfile::NamedTempFile::new_in(directory)?;
         writeln!(temp, "{}", status.record())?;
         temp.as_file().sync_all()?;
-        temp.persist(self.directory.join(day_filename(day)))?;
+        temp.persist(directory.join(day_filename(day)))?;
         saved[day] = status;
         self.statuses = saved;
         Ok(SaveOutcome::Saved)

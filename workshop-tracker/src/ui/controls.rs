@@ -33,13 +33,23 @@ pub(super) fn draw_opening_footer(frame: &mut Frame, area: Rect, day: usize) {
 }
 
 pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) {
-    let status = app.progress.status(app.selected_day);
-    let next = status.next();
-    let action = Line::from(vec![
-        "Space".fg(GOLD).bold(),
-        format!(" {} → ", status.label()).fg(CREAM),
-        next.label().fg(status_color(next)).bold(),
-    ]);
+    let github = app.progress.github_repository();
+    let github_note = "PRs · --local for checklist".fg(MUTED);
+    let action = match github {
+        Some(repository) if repository.len() + 9 <= usize::from(area.width) => {
+            Line::from(vec!["GitHub · ".fg(GOLD), repository.fg(CREAM)])
+        }
+        Some(_) => Line::from("GitHub PR progress".fg(GOLD)),
+        None => {
+            let status = app.progress.status(app.selected_day);
+            let next = status.next();
+            Line::from(vec![
+                "Space".fg(GOLD).bold(),
+                format!(" {} → ", status.label()).fg(CREAM),
+                next.label().fg(status_color(next)).bold(),
+            ])
+        }
+    };
     let other_view = if app.pipeline {
         " Dashboard"
     } else {
@@ -67,18 +77,27 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) 
 
     if wide {
         let [rule, update, keys] = Layout::vertical([Constraint::Length(1); 3]).areas(area);
-        let [edit, feedback] =
-            Layout::horizontal([Constraint::Length(30), Constraint::Fill(1)]).areas(update);
-        if matches!(&app.save_feedback, Some(SaveFeedback::Error { .. })) {
-            frame.render_widget(save_note(app, rule.width), rule);
+        let has_error = matches!(&app.save_feedback, Some(SaveFeedback::Error { .. }));
+        let separator = if has_error {
+            save_note(app, rule.width)
+        } else if let Some(error) = &app.github_error {
+            Line::from(error.to_string().fg(GOLD))
+        } else if github.is_some() {
+            Line::from(github_note)
         } else {
-            frame.render_widget(
-                Line::from("─".repeat(usize::from(area.width)).fg(BORDER)),
-                rule,
-            );
-            frame.render_widget(save_note(app, feedback.width), feedback);
+            Line::from("─".repeat(usize::from(area.width)).fg(BORDER))
+        };
+        frame.render_widget(separator, rule);
+        if github.is_some() {
+            frame.render_widget(action, update);
+        } else {
+            let [edit, feedback] =
+                Layout::horizontal([Constraint::Length(30), Constraint::Fill(1)]).areas(update);
+            if !has_error {
+                frame.render_widget(save_note(app, feedback.width), feedback);
+            }
+            frame.render_widget(action, edit);
         }
-        frame.render_widget(action, edit);
         frame.render_widget(
             Line::from_iter(
                 controls
@@ -90,10 +109,14 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) 
             keys,
         );
     } else {
+        let feedback = match github {
+            Some(_) => Line::from(github_note),
+            None => save_note(app, area.width),
+        };
         frame.render_widget(
             Paragraph::new(vec![
                 action,
-                save_note(app, area.width),
+                feedback,
                 Line::from_iter(controls.into_iter().chain(quit)),
                 Line::from_iter(extras),
             ]),
@@ -124,6 +147,7 @@ fn save_note(app: &App, width: u16) -> Line<'_> {
             };
             Line::from(message.fg(RED))
         }
+        None if app.github_error.is_some() => Line::from("GitHub unavailable · Local".fg(GOLD)),
         None => Line::from("Changes save automatically".fg(MUTED)),
     }
 }

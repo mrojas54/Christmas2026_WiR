@@ -1,10 +1,11 @@
 mod gifts;
+mod github;
 mod progress;
 mod ui;
 
 use std::{
     env, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -35,6 +36,7 @@ struct App {
     pipeline: bool,
     snow_frame: usize,
     opening_frame: Option<usize>,
+    github_error: Option<io::Error>,
     save_feedback: Option<SaveFeedback>,
 }
 
@@ -58,12 +60,36 @@ impl App {
             pipeline: true,
             snow_frame: 0,
             opening_frame: None,
+            github_error: None,
             save_feedback: None,
         }
     }
 
+    fn for_launch(
+        root: &Path,
+        today: NaiveDate,
+        github_progress: io::Result<Option<Progress>>,
+    ) -> io::Result<Self> {
+        let (progress, github_error) = match github_progress {
+            Ok(Some(progress)) => (progress, None),
+            local => (
+                Progress::load(root.join(".workshop-progress"))?,
+                local.err(),
+            ),
+        };
+        let mut app = Self::new(progress, today);
+        app.github_error = github_error;
+        app.start_opening();
+        Ok(app)
+    }
+
     fn opening_day(&self) -> Option<usize> {
-        self.opening_frame.map(|frame| frame / FRAMES_PER_GIFT)
+        self.opening_frame
+            .and_then(|frame| self.starting_day.checked_sub(frame / FRAMES_PER_GIFT))
+    }
+
+    fn start_opening(&mut self) {
+        self.opening_frame = Some(0);
     }
 
     fn advance_animation(&mut self) {
@@ -73,7 +99,7 @@ impl App {
         self.opening_frame = self
             .opening_frame
             .map(|frame| frame + 1)
-            .filter(|&frame| frame < FRAMES_PER_GIFT * DAY_COUNT);
+            .filter(|&frame| frame < FRAMES_PER_GIFT * (self.starting_day + 1));
     }
 
     fn handle_key(&mut self, key: KeyEvent, viewport: Size) -> bool {
@@ -113,7 +139,10 @@ impl App {
             }
             KeyCode::Home => self.selected_day = 0,
             KeyCode::End => self.selected_day = DAY_COUNT - 1,
-            KeyCode::Enter | KeyCode::Char(' ') if key.kind == KeyEventKind::Press => {
+            KeyCode::Enter | KeyCode::Char(' ')
+                if key.kind == KeyEventKind::Press
+                    && self.progress.github_repository().is_none() =>
+            {
                 let status = self.progress.status(day).next();
                 self.save_feedback = Some(match self.progress.set_status(day, status) {
                     Ok(SaveOutcome::Saved) => SaveFeedback::Saved {
@@ -137,10 +166,26 @@ impl App {
 }
 
 fn main() -> io::Result<()> {
-    let mut app = App::new(
-        Progress::load(progress_directory()?)?,
-        Local::now().date_naive(),
-    );
+    let mut local = false;
+    for argument in env::args_os().skip(1) {
+        match argument.to_str() {
+            Some("--local") => local = true,
+            Some("--preview-opening") => {} // Accept existing demo commands.
+            Some("--help" | "-h") => {
+                println!("Usage: workshop-tracker [--local]");
+                return Ok(());
+            }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("Unknown argument: {}", argument.to_string_lossy()),
+                ));
+            }
+        }
+    }
+    let root = workshop_root()?;
+    let github_progress = if local { Ok(None) } else { github::load(&root) };
+    let mut app = App::for_launch(&root, Local::now().date_naive(), github_progress)?;
     let mut terminal = ratatui::try_init()?;
     let result = run(&mut terminal, &mut app);
     let restored = ratatui::try_restore();
@@ -148,9 +193,6 @@ fn main() -> io::Result<()> {
 }
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
-    if app.progress.count(Status::ToDo) == DAY_COUNT {
-        app.opening_frame = Some(0);
-    }
     let mut last_tick = Instant::now();
     loop {
         let area = terminal.draw(|frame| ui::render(frame, app))?.area;
@@ -171,11 +213,11 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     }
 }
 
-fn progress_directory() -> io::Result<PathBuf> {
+fn workshop_root() -> io::Result<PathBuf> {
     let cwd = env::current_dir()?;
     let root = cwd
         .ancestors()
         .find(|directory| directory.join("workshop-tracker/Cargo.toml").is_file())
         .unwrap_or(&cwd);
-    Ok(root.join(".workshop-progress"))
+    Ok(root.to_path_buf())
 }
