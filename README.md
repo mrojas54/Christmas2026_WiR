@@ -119,7 +119,9 @@ Run the tracker from the repository root. If you use `rustup`, it picks the vers
 cargo run -p workshop-tracker
 ```
 
-For a public GitHub checkout, the tracker uses `git remote get-url origin` to find the repository and `curl` to read its pull requests on startup. The footer shows the repository name. A merged `day-NN` pull request from that fork into `main` marks the day **Complete**. A day awaiting its first merge shows **In progress** while its pull request is open. Other days show **To do**.
+For a workshop fork on GitHub, the tracker uses `git remote get-url origin` to find the repository and `curl` to read its pull requests on startup. The terminal shows `Reading GitHub progress…` while the tracker waits. It uses `GITHUB_TOKEN` first, then an existing GitHub CLI login when available. Public forks also work with anonymous requests.
+
+A merged `day-NN` pull request from that fork into `main` marks the day **Complete**. A day awaiting its first merge shows **In progress** while its pull request is open. Other days show **To do**. The footer shows the GitHub source and points to `--local` for your saved checklist.
 
 ### Delivery pipeline
 
@@ -158,7 +160,7 @@ To use a checklist stored in the checkout, run:
 cargo run -p workshop-tracker -- --local
 ```
 
-This mode is also used for checkouts without a GitHub origin. If GitHub progress cannot load, the tracker opens the local checklist and shows `GitHub unavailable · Local` in the footer.
+Direct clones of the original workshop repository and checkouts without a GitHub origin use the local checklist by default. If GitHub progress cannot load, the tracker opens the local checklist and shows `GitHub unavailable · Local` in the footer. A wider terminal also shows the reason.
 
 The line above the keyboard shortcuts previews the next status. Press `Space` or `Enter` to make the change. The tracker saves it in `.workshop-progress/` at the repository root and confirms which day and status it saved.
 
