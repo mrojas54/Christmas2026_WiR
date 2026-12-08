@@ -104,10 +104,9 @@ pub(super) fn draw_footer(frame: &mut Frame, area: Rect, app: &App, wide: bool) 
             keys,
         );
     } else {
-        let feedback = if github.is_some() {
-            Line::default()
-        } else {
-            save_note(app, area.width)
+        let feedback = match github {
+            Some(_) => Line::default(),
+            None => save_note(app, area.width),
         };
         frame.render_widget(
             Paragraph::new(vec![
