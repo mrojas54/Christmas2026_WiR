@@ -31,14 +31,7 @@ pub fn load(root: &Path) -> io::Result<Option<Progress>> {
     let Some(repository) = origin_repository(root)? else {
         return Ok(None);
     };
-    read_progress(&repository).map(Some).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!(
-                "GitHub progress for {repository}: {error}. Run with --local for checkout progress."
-            ),
-        )
-    })
+    read_progress(&repository).map(Some)
 }
 
 fn origin_repository(root: &Path) -> io::Result<Option<String>> {
@@ -46,7 +39,7 @@ fn origin_repository(root: &Path) -> io::Result<Option<String>> {
         return Ok(None);
     }
     let origin = Command::new("git")
-        .args(["config", "--get", "remote.origin.url"])
+        .args(["remote", "get-url", "origin"])
         .current_dir(root)
         .output()?;
     if !origin.status.success() {

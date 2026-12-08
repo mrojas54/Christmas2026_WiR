@@ -36,6 +36,7 @@ struct App {
     pipeline: bool,
     snow_frame: usize,
     opening_frame: Option<usize>,
+    github_unavailable: bool,
     save_feedback: Option<SaveFeedback>,
 }
 
@@ -59,6 +60,7 @@ impl App {
             pipeline: true,
             snow_frame: 0,
             opening_frame: None,
+            github_unavailable: false,
             save_feedback: None,
         }
     }
@@ -68,11 +70,13 @@ impl App {
         today: NaiveDate,
         github_progress: io::Result<Option<Progress>>,
     ) -> io::Result<Self> {
-        let progress = match github_progress? {
-            Some(progress) => progress,
-            None => Progress::load(root.join(".workshop-progress"))?,
+        let github_unavailable = github_progress.is_err();
+        let progress = match github_progress {
+            Ok(Some(progress)) => progress,
+            Ok(None) | Err(_) => Progress::load(root.join(".workshop-progress"))?,
         };
         let mut app = Self::new(progress, today);
+        app.github_unavailable = github_unavailable;
         app.start_opening();
         Ok(app)
     }

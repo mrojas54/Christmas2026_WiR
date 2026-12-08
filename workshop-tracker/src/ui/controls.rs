@@ -143,6 +143,7 @@ fn save_note(app: &App, width: u16) -> Line<'_> {
             };
             Line::from(message.fg(RED))
         }
+        None if app.github_unavailable => Line::from("GitHub unavailable · Local".fg(GOLD)),
         None => Line::from("Changes save automatically".fg(MUTED)),
     }
 }
