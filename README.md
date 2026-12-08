@@ -119,7 +119,7 @@ Run the tracker from the repository root. If you use `rustup`, it picks the vers
 cargo run -p workshop-tracker
 ```
 
-For a public GitHub checkout, the tracker uses `git` and `curl` to read pull requests from the repository configured as `origin` each time it starts. The footer shows the repository name. A merged `day-NN` pull request from that fork into `main` marks the day **Complete**. A day awaiting its first merge shows **In progress** while its pull request is open. Other days show **To do**.
+For a public GitHub checkout, the tracker uses `git remote get-url origin` to find the repository and `curl` to read its pull requests on startup. The footer shows the repository name. A merged `day-NN` pull request from that fork into `main` marks the day **Complete**. A day awaiting its first merge shows **In progress** while its pull request is open. Other days show **To do**.
 
 ### Delivery pipeline
 
@@ -158,7 +158,9 @@ To use a checklist stored in the checkout, run:
 cargo run -p workshop-tracker -- --local
 ```
 
-This mode is also used for checkouts without a GitHub origin. The line above the keyboard shortcuts previews the next status. Press `Space` or `Enter` to make the change. The tracker saves it in `.workshop-progress/` at the repository root and confirms which day and status it saved.
+This mode is also used for checkouts without a GitHub origin. If GitHub progress cannot load, the tracker opens the local checklist and shows `GitHub unavailable · Local` in the footer.
+
+The line above the keyboard shortcuts previews the next status. Press `Space` or `Enter` to make the change. The tracker saves it in `.workshop-progress/` at the repository root and confirms which day and status it saved.
 
 If a save fails, the tracker keeps the current status and shows the reason when it fits on screen.
 
