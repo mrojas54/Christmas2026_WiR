@@ -118,6 +118,39 @@ fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
 }
 
 #[test]
+fn pipeline_fits_each_compact_flow_in_its_smallest_side_panel() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+    let viewport = Size::new(68, 18);
+    let last_steps = [
+        "clean name and town",
+        "└─▶ JSON",
+        "sleigh → dispatched",
+        "└─▶ next trip",
+        "plan (JSON)",
+        "+ reason",
+        "ask family",
+        "chimney / door / check",
+        "tagged gifts → sleigh",
+        "Letter → borrowed sign-off",
+        "count letters by town",
+        "Elf CLI ↔ server API",
+    ];
+
+    for (index, step) in last_steps.into_iter().enumerate() {
+        let day = index + 1;
+        let view = screen_text(&app, viewport.width, viewport.height);
+        assert!(view.contains(&format!("> {day:02}")), "{view}");
+        assert!(view.contains(step), "Day {day} is missing {step}:\n{view}");
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE), viewport);
+    }
+}
+
+#[test]
 fn compact_pipeline_confirms_a_save_and_shows_the_next_status() {
     let temp = tempfile::tempdir().unwrap();
     let directory = temp.path().to_path_buf();
