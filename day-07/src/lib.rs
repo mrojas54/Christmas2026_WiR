@@ -17,6 +17,7 @@
 
 use regex::Regex;
 use serde::Serialize;
+use thiserror::Error;
 
 /// The kinds of gift the Workshop makes. The same as Day 4.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -125,10 +126,13 @@ pub enum Action {
 /// - `BadPattern`: `the address pattern is broken: {0}`
 /// - `NoAddress`: `no address for {child} in the book or their letter`
 /// - `TwoAddresses`: `{child}'s letter has more than one address: {found:?}`
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Error, Debug, Clone, PartialEq)]
 pub enum DeliveryError {
+    #[error("the address pattern is broken: {0}")]
     BadPattern(regex::Error),
+    #[error("no address for {child} in the book or their letter")]
     NoAddress { child: String },
+    #[error("{child}'s letter has more than one address: {found:?}")]
     TwoAddresses { child: String, found: Vec<String> },
 }
 
@@ -139,7 +143,11 @@ impl DeliveryError {
     /// - `NoAddress`: `Action::CheckByHand`
     /// - `TwoAddresses`: `Action::AskWhichAddress`
     pub fn action(&self) -> Action {
-        todo!("what should we do about {self:?}?")
+        match self {
+            DeliveryError::BadPattern(_) => Action::FixThePattern,
+            DeliveryError::NoAddress { child: _ } => Action::CheckByHand,
+            DeliveryError::TwoAddresses { child: _, found: _ } => Action::AskWhichAddress,
+        }
     }
 }
 
@@ -160,13 +168,12 @@ pub struct Plan {
 
 /// The pattern for an address in a letter, like `12 Elm Road`.
 ///
-/// TODO: copy your pattern from Day 6.
-pub const ADDRESS_PATTERN: &str = "TODO";
+pub const ADDRESS_PATTERN: &str = r"[0-9][0-9]*\s[A-Z][a-zA-Z]*\s(Road|Street|Avenue|Lane)";
 
 /// Turn a pattern into a `Regex`. A broken pattern is a
 /// `DeliveryError::BadPattern`.
 pub fn compile_pattern(pattern: &str) -> Result<Regex, DeliveryError> {
-    todo!("compile {pattern:?}")
+    Regex::new(pattern).map_err(|err| DeliveryError::BadPattern(err))
 }
 
 /// Find the address in a child's letter. Look for **every** address, not
@@ -177,29 +184,52 @@ pub fn compile_pattern(pattern: &str) -> Result<Regex, DeliveryError> {
 /// - More than one: `DeliveryError::TwoAddresses`, with all of them, in
 ///   the order they appear in the letter.
 pub fn address_from_letter(child: &Child) -> Result<String, DeliveryError> {
-    todo!("find the address in {}'s letter", child.name)
+    let matches: Vec<String> = compile_pattern(ADDRESS_PATTERN)?
+        .find_iter(&child.letter)
+        .map(|matching| matching.as_str().to_string())
+        .collect();
+
+    if matches.len() > 1 {
+        Err(DeliveryError::TwoAddresses {
+            child: child.name.clone(),
+            found: matches,
+        })
+    } else {
+        matches
+            .first()
+            .map(|address_testing_string| address_testing_string.clone())
+            .ok_or(DeliveryError::NoAddress {
+                child: child.name.clone(),
+            })
+    }
 }
 
 /// Find a child's address: the reference book first, then their letter.
 /// The same as Day 6, with the new error type.
 pub fn find_any_address(book: &[AddressEntry], child: &Child) -> Result<String, DeliveryError> {
-    todo!(
-        "find {} from {} in a book of {} addresses, or in their letter",
-        child.name,
-        child.town,
-        book.len()
-    )
+    let mut child_address = None;
+    for address_entry in book {
+        if address_entry.name == child.name && address_entry.town == child.town {
+            child_address = Some(address_entry.address.clone());
+        }
+    }
+    match child_address {
+        Some(address) => Ok(address),
+        None => address_from_letter(child),
+    }
 }
 
 /// Plan the delivery of one present. The same as Day 6, with the new
 /// error type.
 pub fn plan_delivery(present: &Present, book: &[AddressEntry]) -> Result<Delivery, DeliveryError> {
-    todo!(
-        "plan {:?} for {} using {} addresses",
-        present.gift,
-        present.child.name,
-        book.len()
-    )
+    let delivery_address = find_any_address(book, &present.child);
+    let delivery_plan = Delivery {
+        child: present.child.name.clone(),
+        gift: present.gift.kind.clone(),
+        address: delivery_address?,
+    };
+
+    Ok(delivery_plan)
 }
 
 /// Plan every present. Every child ends up in exactly one list:
@@ -208,14 +238,26 @@ pub fn plan_delivery(present: &Present, book: &[AddressEntry]) -> Result<Deliver
 /// - `needs_checking`, with the child's name, the error's message as the
 ///   `reason`, and the error's `action`.
 pub fn plan_everyone(presents: &[Present], book: &[AddressEntry]) -> Plan {
-    todo!(
-        "plan {} presents using {} addresses",
-        presents.len(),
-        book.len()
-    )
+    let mut plan = Plan {
+        deliveries: Vec::new(),
+        needs_checking: Vec::new(),
+    };
+    for present in presents {
+        let delivery_plan = plan_delivery(present, book);
+        match delivery_plan {
+            Ok(single_plan) => plan.deliveries.push(single_plan),
+            Err(err) => plan.needs_checking.push(NeedsChecking {
+                child: present.child.name.clone(),
+                reason: err.to_string(),
+                action: DeliveryError::action(&err),
+            }),
+        }
+    }
+
+    plan
 }
 
 /// Save the plan as JSON, for the manifest.
 pub fn plan_json(plan: &Plan) -> String {
-    todo!("save {plan:?} as JSON")
+    serde_json::to_string(plan).expect("error parsing json")
 }
