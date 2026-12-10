@@ -140,35 +140,52 @@ pub type ChimneyRecord = HashMap<String, Option<u32>>;
 /// Read the rows the same way as on Day 5. Each row is a `Result`, and
 /// you know `?` now.
 pub fn load_address_book(data: &str) -> Result<AddressBook, csv::Error> {
-    todo!("load the address book from {} bytes of CSV", data.len())
+    let mut address_book: AddressBook = HashMap::new();
+    let mut rdr = csv::Reader::from_reader(data.as_bytes());
+    for result in rdr.deserialize() {
+        let record: AddressEntry = result?;
+        address_book.insert((record.name, record.town), record.address);
+    }
+
+    Ok(address_book)
 }
 
 /// Read the chimney record into a `HashMap`, keyed by address.
 pub fn load_chimneys(data: &str) -> Result<ChimneyRecord, csv::Error> {
-    todo!("load the chimney record from {} bytes of CSV", data.len())
+    let mut chimney_record: ChimneyRecord = HashMap::new();
+    let mut rdr = csv::Reader::from_reader(data.as_bytes());
+    for result in rdr.deserialize() {
+        let record: ChimneyEntry = result?;
+        chimney_record.insert(record.address, record.chimney_width_cm);
+    }
+
+    Ok(chimney_record)
 }
 
 /// Look up a child's address in the book.
 pub fn find_address(book: &AddressBook, name: &str, town: &str) -> Option<String> {
-    todo!(
-        "find {name} from {town} in a book of {} addresses",
-        book.len()
-    )
+    book.get(&(name.to_string(), town.to_string())).cloned()
 }
 
 /// How wide is the chimney at this address? `None` if there's no chimney,
 /// or if the address isn't in the record at all.
 pub fn chimney_width(chimneys: &ChimneyRecord, address: &str) -> Option<u32> {
-    todo!(
-        "look up {address} in a record of {} chimneys",
-        chimneys.len()
-    )
+    chimneys.get(address).copied().flatten()
 }
 
 /// Can this present go down the chimney? The same as Day 5: down the
 /// chimney if there is one and the present fits, otherwise the front door.
 pub fn route(present: &Present, chimney_width: Option<u32>) -> Route {
-    todo!("route {present:?} with a chimney of {chimney_width:?}")
+    match chimney_width {
+        Some(chimney_width_cm) => {
+            if present.gift.width_cm > chimney_width_cm {
+                Route::FrontDoor
+            } else {
+                Route::Chimney
+            }
+        }
+        None => Route::FrontDoor,
+    }
 }
 
 /// Plan the delivery of one present, or `None` if the child isn't in the
@@ -178,18 +195,34 @@ pub fn plan_delivery(
     book: &AddressBook,
     chimneys: &ChimneyRecord,
 ) -> Option<Delivery> {
-    todo!(
-        "plan {:?} for {} using {} addresses and {} chimneys",
-        present.gift,
-        present.child.name,
-        book.len(),
-        chimneys.len()
-    )
+    let address_entry = book.get(&(
+        present.child.name.to_string(),
+        present.child.town.to_string(),
+    ));
+
+    let chimney_width = chimney_width(chimneys, address_entry?);
+    let route_type = route(present, chimney_width);
+    Some(Delivery {
+        child: present.child.name.clone(),
+        town: present.child.town.clone(),
+        gift: present.gift.kind.clone(),
+        address: address_entry.cloned()?,
+        route: route_type,
+    })
 }
 
 /// How many presents are going to each town?
 pub fn count_by_town(presents: &[Present]) -> BTreeMap<String, usize> {
-    todo!("count {} presents by town", presents.len())
+    let mut town_counter: BTreeMap<String, usize> = BTreeMap::new();
+
+    for present in presents {
+        town_counter
+            .entry(present.child.town.clone())
+            .and_modify(|curr| *curr += 1)
+            .or_insert(1);
+    }
+
+    town_counter
 }
 
 /// For each town: how many presents go down the chimney, how many go
@@ -200,15 +233,40 @@ pub fn town_report(
     book: &AddressBook,
     chimneys: &ChimneyRecord,
 ) -> BTreeMap<String, TownCount> {
-    todo!(
-        "report on {} presents using {} addresses and {} chimneys",
-        presents.len(),
-        book.len(),
-        chimneys.len()
-    )
+    let mut report_data: BTreeMap<String, TownCount> = BTreeMap::new();
+    for present in presents {
+        let report_delivery = plan_delivery(present, book, chimneys);
+        match report_delivery {
+            Some(delivery_plan) => {
+                report_data
+                    .entry(delivery_plan.town)
+                    .and_modify(|curr| match delivery_plan.route {
+                        Route::Chimney => curr.chimneys += 1,
+                        Route::FrontDoor => curr.front_doors += 1,
+                    })
+                    .or_insert(TownCount {
+                        chimneys: (delivery_plan.route == Route::Chimney).into(),
+                        front_doors: (delivery_plan.route == Route::FrontDoor).into(),
+                        needs_checking: 0,
+                    });
+            }
+            None => {
+                report_data
+                    .entry(present.child.town.clone())
+                    .and_modify(|curr| curr.needs_checking += 1)
+                    .or_insert(TownCount {
+                        chimneys: 0,
+                        front_doors: 0,
+                        needs_checking: 1,
+                    });
+            }
+        }
+    }
+
+    report_data
 }
 
 /// Save the report as JSON.
 pub fn report_json(report: &BTreeMap<String, TownCount>) -> String {
-    todo!("save {report:?} as JSON")
+    serde_json::to_string(report).expect("error parsing json")
 }
