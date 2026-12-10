@@ -193,8 +193,7 @@ pub fn address_from_letter(child: &Child) -> Result<String, DeliveryError> {
         Err(DeliveryError::TwoAddresses {
             child: child.name.clone(),
             found: matches,
-        }
-        .into())
+        })
     } else {
         matches
             .first()
