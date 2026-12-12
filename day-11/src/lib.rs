@@ -67,16 +67,14 @@ pub fn count_towns(letters: &[String], elves: usize) -> BTreeMap<String, usize> 
 
     let (town_results_tx, town_results_rx) = mpsc::channel::<String>();
     let mut town_tally = BTreeMap::new();
-    let mut handlers = Vec::new();
+    let mut handlers: Vec<thread::JoinHandle<()>> = vec![];
     for _ in 0..elves {
         let town_results_tx = town_results_tx.clone();
-        let shared_letter_handler_rx = Arc::clone(&shared_letter_handler_rx);
-
-        let elf_handler = thread::spawn(move || {
-            let elf_consumer_rx = shared_letter_handler_rx.lock().unwrap();
-            for letter_received in elf_consumer_rx.iter() {
+        let tmp_letter_handler_rx = Arc::clone(&shared_letter_handler_rx);
+        let elf_handler: thread::JoinHandle<()> = thread::spawn(move || {
+            while let Ok(shared_letter) = { tmp_letter_handler_rx.lock().unwrap().recv() } {
                 town_results_tx
-                    .send(town_from_letter(&letter_received))
+                    .send(town_from_letter(&shared_letter))
                     .unwrap();
             }
         });
