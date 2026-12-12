@@ -75,6 +75,33 @@ fn pipeline_shows_the_selected_lessons_readme_diagram() {
 }
 
 #[test]
+fn pipeline_labels_the_selected_step_at_every_diagram_size() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+
+    // A full-width panel, a narrower one, the smallest side panel, and a stacked view.
+    for (width, height) in [(237, 62), (96, 30), (68, 18), (30, 18)] {
+        let mut missing = Vec::new();
+        for day in 1..=STAGES.len() {
+            app.selected_day = day - 1;
+            let view = screen_text(&app, width, height);
+            assert!(view.contains(&format!("> {day:02}  ")), "{view}");
+            if !view.contains(&format!("──Day {day}──▶")) {
+                missing.push(day);
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "Missing day arrows at {width}×{height} for days {missing:?}"
+        );
+    }
+}
+
+#[test]
 fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
