@@ -155,9 +155,18 @@ fn pipeline_labels_the_selected_step_at_every_diagram_size() {
 
     for day in 1..=STAGES.len() {
         app.selected_day = day - 1;
-        for (width, height) in [(237, 62), (96, 30), (68, 18), (30, 18)] {
+        for (width, height) in [
+            (237, 62),
+            (96, 30),
+            (68, 18),
+            (30, 18),
+            (136, 13),
+            (30, 13),
+            (30, 11),
+        ] {
             let view = screen_text(&app, width, height);
             assert!(view.contains(&format!("> {day:02}  ")), "{view}");
+            assert!(view.contains(&format!("day-{day:02}/README.md")), "{view}");
             assert!(view.contains(&format!("──Day {day}──▶")), "{view}");
         }
     }
