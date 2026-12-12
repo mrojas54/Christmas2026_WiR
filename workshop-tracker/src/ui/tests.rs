@@ -104,6 +104,47 @@ fn wide_pipeline_renders_every_readme_diagram_in_full() {
 }
 
 #[test]
+fn short_pipeline_uses_the_full_error_diagram_when_it_fits() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.selected_day = 6;
+    let view = screen_text(&app, 136, 13);
+    assert!(view.contains("> 07  proper errors"), "{view}");
+    assert!(view.contains("day-07/README.md"), "{view}");
+    for line in super::diagrams::readme_diagram(6).unwrap().lines() {
+        assert!(view.contains(line), "Missing {line} in:\n{view}");
+    }
+}
+
+#[test]
+fn short_pipeline_keeps_the_transition_when_switching_from_day_8_to_9() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.selected_day = 7;
+    let towns = screen_text(&app, 30, 13);
+    assert!(towns.contains("──Day 8──▶ count by town"), "{towns}");
+    assert!(towns.contains("chimney / door / check"), "{towns}");
+
+    press(&mut app, KeyCode::Down);
+    let gifts = screen_text(&app, 30, 13);
+    for detail in [
+        "> 09  wrapped gifts",
+        "day-09/README.md",
+        "──Day 2──▶ Gift",
+        "──Day 9──▶ Wrappable",
+        "q Quit",
+    ] {
+        assert!(gifts.contains(detail), "Missing {detail} in:\n{gifts}");
+    }
+}
+
+#[test]
 fn pipeline_labels_the_selected_step_at_every_diagram_size() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
@@ -141,7 +182,7 @@ fn lower_panel_keeps_the_input_and_day_arrow_on_the_same_line() {
         "manifest",
         "Gift",
         "wrapped gifts",
-        "sign-offs",
+        "whole letters",
         "form",
     ];
 
@@ -158,6 +199,31 @@ fn lower_panel_keeps_the_input_and_day_arrow_on_the_same_line() {
                 "Expected {input} before {arrow}:\n{screen}"
             );
             assert!(!after.trim().is_empty(), "No step after {arrow}:\n{screen}");
+        }
+    }
+}
+
+#[test]
+fn day_11_workers_find_the_town_before_updating_the_tally() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.selected_day = 10;
+    for (width, height) in [(136, 30), (68, 18)] {
+        let view = screen_text(&app, width, height);
+        let mut flow = view.as_str();
+        for step in [
+            "whole letters",
+            "──Day 11──▶ elf threads",
+            "town or Unknown",
+            "shared tally",
+        ] {
+            let (_, rest) = flow
+                .split_once(step)
+                .unwrap_or_else(|| panic!("Expected {step} next in:\n{view}"));
+            flow = rest;
         }
     }
 }
