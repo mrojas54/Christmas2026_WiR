@@ -15,7 +15,7 @@
 //! ```text
 //! cargo test -p day-02
 //! ```
-use serde::{Serialize};
+use serde::Serialize;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub enum Behaviour {
