@@ -4,4 +4,4 @@ members = ["day-01", "day-02", "day-03", "day-04", "day-05", "day-06", "day-07",
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.94"
