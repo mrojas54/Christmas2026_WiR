@@ -102,6 +102,49 @@ fn pipeline_labels_the_selected_step_at_every_diagram_size() {
 }
 
 #[test]
+fn lower_panel_keeps_the_input_and_day_arrow_on_the_same_line() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+    let inputs = [
+        "letter",
+        "name and town",
+        "Child + Gift",
+        "present",
+        "loaded sleigh",
+        "loaded sleigh",
+        "manifest",
+        "manifest",
+        "Gift",
+        "wrapped gifts",
+        "sign-offs",
+        "form",
+    ];
+
+    for (index, input) in inputs.into_iter().enumerate() {
+        app.selected_day = index;
+        let arrow = format!("──Day {}──▶", index + 1);
+        for width in [68, 96, 136] {
+            let screen = screen_text(&app, width, 30);
+            assert!(
+                screen
+                    .lines()
+                    .any(
+                        |line| line
+                            .split_once(&arrow)
+                            .is_some_and(|(before, after)| before.contains(input)
+                                && !after.trim().is_empty())
+                    ),
+                "Expected {input} before {arrow} at {width} columns:\n{screen}",
+            );
+        }
+    }
+}
+
+#[test]
 fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
