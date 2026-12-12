@@ -9,6 +9,8 @@
 //! cargo test -p day-10
 //! ```
 
+use std::cmp::Reverse;
+
 // --- Part 1: generics -------------------------------------------------------
 
 /// Anything the Workshop can wrap and deliver. The same as Day 9, without
@@ -81,12 +83,19 @@ impl Wrappable for Book {
 
 /// How heavy are all these gifts together?
 pub fn total_weight<T: Wrappable>(gifts: &[T]) -> u32 {
-    todo!("weigh {} gifts", gifts.len())
+    let mut cumulative_weight = 0;
+    for gift in gifts {
+        cumulative_weight += gift.weight_kg();
+    }
+
+    cumulative_weight
 }
 
 /// The heaviest gift, or `None` if there aren't any.
 pub fn heaviest<T: Wrappable>(gifts: &[T]) -> Option<&T> {
-    todo!("find the heaviest of {} gifts", gifts.len())
+    let mut sorted_gifts: Vec<&T> = gifts.iter().collect();
+    sorted_gifts.sort_by_key(|gift| Reverse(gift.weight_kg()));
+    sorted_gifts.first().cloned()
 }
 
 /// The name of every gift.
@@ -94,7 +103,12 @@ pub fn heaviest<T: Wrappable>(gifts: &[T]) -> Option<&T> {
 /// `&[impl Wrappable]` is a shorter way of writing the same thing as
 /// `total_weight`'s `<T: Wrappable>` and `&[T]`.
 pub fn names(gifts: &[impl Wrappable]) -> Vec<String> {
-    todo!("name {} gifts", gifts.len())
+    let mut name_results: Vec<String> = Vec::new();
+    for gift in gifts {
+        name_results.push(gift.name());
+    }
+
+    name_results
 }
 
 /// A sack that holds one kind of gift: a `Sack<Book>` only holds books.
@@ -123,7 +137,11 @@ impl<T> Sack<T> {
 impl<T: Wrappable> Sack<T> {
     /// How heavy is the sack?
     pub fn weight(&self) -> u32 {
-        todo!("weigh {}", self.label)
+        let mut total_gift_weight = 0;
+        for gift in &self.gifts {
+            total_gift_weight += gift.weight_kg();
+        }
+        total_gift_weight
     }
 }
 
@@ -145,7 +163,11 @@ pub struct SignOff<'a> {
 /// There's one `&str` in and one `&str` out, so Rust knows the answer is
 /// borrowed from `letter`, and you don't need to write a lifetime.
 pub fn sign_off_line(letter: &str) -> Option<&str> {
-    todo!("find the last line of {letter:?}")
+    if letter.is_empty() {
+        None
+    } else {
+        letter.trim().split("\n").last()
+    }
 }
 
 /// The child's name and town, from the sign-off at the end of the letter.
@@ -155,10 +177,26 @@ pub fn sign_off_line(letter: &str) -> Option<&str> {
 /// - `None` if there's no sign-off, no ` from `, or the name or town is
 ///   empty.
 pub fn sign_off<'a>(letter: &'a str) -> Option<SignOff<'a>> {
-    todo!("find the name and town in {letter:?}")
+    let sign_off_line_str = sign_off_line(letter)?.trim_prefix("Love, ");
+    if sign_off_line_str.contains(" from ") {
+        let sign_off_properties_list: Vec<&str> = sign_off_line_str.split(" from ").collect();
+        let sign_off_name = sign_off_properties_list.first();
+        let sign_off_town = sign_off_properties_list.last();
+        Some(SignOff {
+            name: sign_off_name?,
+            town: sign_off_town?,
+        })
+    } else {
+        None
+    }
 }
 
 /// The town from the letter, or `unknown` if there isn't one.
 pub fn town_or<'a>(letter: &'a str, unknown: &'a str) -> &'a str {
-    todo!("find the town in {letter:?}, or give back {unknown:?}")
+    let letter_sign_off = sign_off(letter);
+
+    match letter_sign_off {
+        Some(sign_off_result) => sign_off_result.town,
+        None => unknown,
+    }
 }
