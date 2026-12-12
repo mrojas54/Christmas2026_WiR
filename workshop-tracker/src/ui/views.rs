@@ -78,17 +78,13 @@ pub(super) fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
             draw_day_panel(frame, details, app, DayPanel::Diagram);
         }
     } else {
-        let flow = diagrams::compact(day, area.width);
-        let flow_height = flow.height() as u16;
-        let flow_height = if area.height >= flow_height + 4 {
-            flow_height
-        } else {
-            0
-        };
+        // Reserve the stage heading, two days and the selected README path.
+        let available = area.height.saturating_sub(4);
+        let flow = diagrams::fitting(day, area.width, usize::from(available));
         let [stages, path, diagram] = Layout::vertical([
             Constraint::Fill(1),
             Constraint::Length(1),
-            Constraint::Length(flow_height),
+            Constraint::Length(flow.height() as u16),
         ])
         .areas(area);
         draw_stages(frame, stages, app);

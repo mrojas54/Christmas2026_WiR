@@ -89,11 +89,11 @@ const COMPACT_FLOWS: [CompactFlow; DAY_COUNT] = [
         ],
     },
     CompactFlow {
-        input: "… ──Day 10──▶ sign-offs",
+        input: "whole letters",
         step: "elf threads",
         details: &[
-            "──▶ lock shared tally",
-            "──▶ count by town",
+            "──▶ find town or Unknown",
+            "──▶ update shared tally",
             "gifts ──▶ async wrapping",
         ],
     },
@@ -110,7 +110,7 @@ const COMPACT_FLOWS: [CompactFlow; DAY_COUNT] = [
     },
 ];
 
-pub(super) fn compact(day: usize, width: u16) -> Text<'static> {
+fn compact(day: usize, width: u16, height: usize) -> Text<'static> {
     let flow = &COMPACT_FLOWS[day];
     let arrow = format!("──Day {}──▶ ", day + 1);
     let prefix = format!("{} {arrow}", flow.input);
@@ -126,8 +126,15 @@ pub(super) fn compact(day: usize, width: u16) -> Text<'static> {
         diagram.push_line(format!("  {arrow}{}", flow.step));
         2
     };
-    for detail in flow.details {
-        diagram.push_line(format!("{:indent$}{detail}", ""));
+    if diagram.height() > height {
+        return Text::default();
+    }
+    // Keep the labelled transition on short screens. A partial branch can
+    // make it look as if the other outcomes don't exist.
+    if diagram.height() + flow.details.len() <= height {
+        for detail in flow.details {
+            diagram.push_line(format!("{:indent$}{detail}", ""));
+        }
     }
     diagram
 }
@@ -136,7 +143,7 @@ pub(super) fn fitting(day: usize, width: u16, height: usize) -> Text<'static> {
     readme_diagram(day)
         .map(Text::from)
         .filter(|diagram| diagram.width() <= usize::from(width) && diagram.height() <= height)
-        .unwrap_or_else(|| compact(day, width))
+        .unwrap_or_else(|| compact(day, width, height))
 }
 
 pub(super) fn readme_diagram(day: usize) -> Option<&'static str> {

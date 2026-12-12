@@ -31,8 +31,8 @@ Juniper took the chalk off the shelf and held it up. "One piece of chalk. If you
 ## The pipeline
 
 ```text
-… ──Day 10──▶ letter sign-offs ──Day 11──▶ elf threads ──▶ shared tally ──▶ letter counts by town
-… ──Day 2──▶ gifts             ──Day 11──▶ async wrapping ──▶ wrapped gifts in the original order
+whole letters      ──Day 11──▶ elf threads ──▶ find town or Unknown ──▶ add 1 to the shared tally
+… ──Day 2──▶ gifts ──Day 11──▶ async wrapping ──▶ wrapped gifts in the original order
 ```
 
 ## Threads
