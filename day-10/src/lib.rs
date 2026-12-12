@@ -177,7 +177,8 @@ pub fn sign_off_line(letter: &str) -> Option<&str> {
 /// - `None` if there's no sign-off, no ` from `, or the name or town is
 ///   empty.
 pub fn sign_off<'a>(letter: &'a str) -> Option<SignOff<'a>> {
-    let sign_off_line_str = sign_off_line(letter)?.trim_prefix("Love, ");
+    let line = sign_off_line(letter)?;
+    let sign_off_line_str = line.strip_prefix("Love, ").unwrap_or(line);
     if sign_off_line_str.contains(" from ") {
         let sign_off_properties_list: Vec<&str> = sign_off_line_str.split(" from ").collect();
         let sign_off_name = sign_off_properties_list.first();
