@@ -78,7 +78,7 @@ pub(super) fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
             draw_day_panel(frame, details, app, DayPanel::Diagram);
         }
     } else {
-        let flow = diagrams::compact(day);
+        let flow = diagrams::compact(day, area.width);
         let flow_height = flow.height() as u16;
         let flow_height = if area.height >= flow_height + 4 {
             flow_height
