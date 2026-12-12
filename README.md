@@ -127,9 +127,9 @@ A merged `day-NN` pull request from that fork into `main` marks the day **Comple
 
 Pipeline lists each day's output and status, with the total completed at the top. The selected day's README path appears beside the list or below it in a narrow terminal. When the side panel is visible, it also shows the test command for the daily exercises. For Day 12, follow the project README.
 
-Use `↑` and `↓` to select a day. Follow the arrow labelled with that day to see what changes. For example, Day 7 adds a reason and an action to address errors in Day 6’s manifest. Day 9 picks up the gift from Day 2 and shows how to wrap and tag it.
+Use `↑` and `↓` to select a day. Follow the arrow labelled with that day to see what changes. Day 6 records why an address needs checking in the JSON manifest. Day 7 uses `DeliveryError` to tell the elves what to do next. Day 9 picks up the gift from Day 2 and shows how to wrap and tag it.
 
-All 12 lessons have a diagram under **The pipeline** in their README. At 136 columns by 30 rows, every diagram fits in full. Smaller panels keep the day labels and shorten the flow when needed. At the minimum terminal size, Pipeline shows the selected stage and its README path.
+All 12 lessons have a diagram under **The pipeline** in their README. At 136 columns by 30 rows, every diagram fits in full. Pipeline uses a shorter version when the full diagram is too wide or too tall. If the details still don't fit, it keeps the input and the labelled step. At the minimum size of 30 columns by 10 rows, Pipeline shows the selected stage and its README path.
 
 ![Pipeline shows Day 5 complete based on GitHub pull requests, then the terminal runs the Day 5 tests.](workshop-tracker/demo/pipeline.gif)
 
