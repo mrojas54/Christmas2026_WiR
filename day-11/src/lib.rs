@@ -26,6 +26,9 @@ use tokio::time::sleep;
 /// Some elves each wrap some presents, all at the same time, and add one to
 /// the shared count for every present they wrap. Each elf gets their own
 /// thread. Once they've all finished, give back how many got wrapped.
+///
+/// EDIT: Each elf adds all of its presents in one step, under one lock, not
+/// one present at a time. The total is the same.
 pub fn wrap_count(elves: usize, presents_each: u32) -> u32 {
     let wrapped_counter = Arc::new(Mutex::new(0));
     let mut handlers = vec![];
@@ -61,6 +64,12 @@ pub fn town_from_letter(letter: &str) -> String {
 /// many letters came from each town, on the same tally. Each elf gets their
 /// own pile and their own thread. Once they've all finished, give back the
 /// tally.
+///
+/// EDIT: This uses a producer/consumer design, not one shared tally. The main
+/// thread sends the letters into a channel. The elves share the receiving end
+/// behind `Arc<Mutex<_>>` and take one letter at a time, so they do not have
+/// their own pile. Each elf sends its towns back on a second channel, and the
+/// main thread builds the tally. The tally needs no lock.
 pub fn count_towns(letters: &[String], elves: usize) -> BTreeMap<String, usize> {
     let (letter_handler_tx, letter_handler_rx) = mpsc::channel::<String>();
     let shared_letter_handler_rx = Arc::new(Mutex::new(letter_handler_rx));
