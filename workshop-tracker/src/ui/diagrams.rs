@@ -139,7 +139,7 @@ pub(super) fn fitting(day: usize, width: u16, height: usize) -> Text<'static> {
         .unwrap_or_else(|| compact(day, width))
 }
 
-fn readme_diagram(day: usize) -> Option<&'static str> {
+pub(super) fn readme_diagram(day: usize) -> Option<&'static str> {
     let (_, rest) = READMES[day].split_once("## The pipeline")?;
     let section = rest.split("\n## ").next()?;
     let (_, fence) = section.split_once("```text")?;

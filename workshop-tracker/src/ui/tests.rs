@@ -75,6 +75,35 @@ fn pipeline_shows_the_selected_lessons_readme_diagram() {
 }
 
 #[test]
+fn wide_pipeline_renders_every_readme_diagram_in_full() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+
+    for day in 0..STAGES.len() {
+        app.selected_day = day;
+        let diagram = super::diagrams::readme_diagram(day)
+            .unwrap_or_else(|| panic!("Day {} needs a README diagram", day + 1));
+        // At 136 columns the tracker and the lower panel each add one cell of padding.
+        let screen = screen_text(&app, 136, 30);
+        let rendered = screen
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let expected = diagram
+            .lines()
+            .map(|line| format!("  {line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(rendered.contains(&expected), "Day {}:\n{rendered}", day + 1);
+    }
+}
+
+#[test]
 fn pipeline_labels_the_selected_step_at_every_diagram_size() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
@@ -83,21 +112,13 @@ fn pipeline_labels_the_selected_step_at_every_diagram_size() {
     );
     app.snow = false;
 
-    // A full-width panel, a narrower one, the smallest side panel, and a stacked view.
-    for (width, height) in [(237, 62), (96, 30), (68, 18), (30, 18)] {
-        let mut missing = Vec::new();
-        for day in 1..=STAGES.len() {
-            app.selected_day = day - 1;
+    for day in 1..=STAGES.len() {
+        app.selected_day = day - 1;
+        for (width, height) in [(237, 62), (96, 30), (68, 18), (30, 18)] {
             let view = screen_text(&app, width, height);
             assert!(view.contains(&format!("> {day:02}  ")), "{view}");
-            if !view.contains(&format!("──Day {day}──▶")) {
-                missing.push(day);
-            }
+            assert!(view.contains(&format!("──Day {day}──▶")), "{view}");
         }
-        assert!(
-            missing.is_empty(),
-            "Missing day arrows at {width}×{height} for days {missing:?}"
-        );
     }
 }
 
@@ -129,17 +150,14 @@ fn lower_panel_keeps_the_input_and_day_arrow_on_the_same_line() {
         let arrow = format!("──Day {}──▶", index + 1);
         for width in [68, 96, 136] {
             let screen = screen_text(&app, width, 30);
+            let transition = screen.lines().find_map(|line| line.split_once(&arrow));
+            let (before, after) =
+                transition.unwrap_or_else(|| panic!("Missing {arrow} at {width} columns"));
             assert!(
-                screen
-                    .lines()
-                    .any(
-                        |line| line
-                            .split_once(&arrow)
-                            .is_some_and(|(before, after)| before.contains(input)
-                                && !after.trim().is_empty())
-                    ),
-                "Expected {input} before {arrow} at {width} columns:\n{screen}",
+                before.contains(input),
+                "Expected {input} before {arrow}:\n{screen}"
             );
+            assert!(!after.trim().is_empty(), "No step after {arrow}:\n{screen}");
         }
     }
 }
@@ -188,14 +206,13 @@ fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
 }
 
 #[test]
-fn pipeline_fits_each_compact_flow_in_its_smallest_side_panel() {
+fn compact_flows_keep_their_last_step_across_the_padding_threshold() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
         Progress::load(temp.path().to_path_buf()).unwrap(),
         BEFORE_WORKSHOP,
     );
     app.snow = false;
-    let viewport = Size::new(68, 18);
     let last_steps = [
         "clean name and town",
         "└──▶ JSON",
@@ -213,10 +230,12 @@ fn pipeline_fits_each_compact_flow_in_its_smallest_side_panel() {
 
     for (index, step) in last_steps.into_iter().enumerate() {
         let day = index + 1;
-        let view = screen_text(&app, viewport.width, viewport.height);
-        assert!(view.contains(&format!("> {day:02}")), "{view}");
-        assert!(view.contains(step), "Day {day} is missing {step}:\n{view}");
-        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE), viewport);
+        for height in [18, 19, 20] {
+            let view = screen_text(&app, 68, height);
+            assert!(view.contains(&format!("> {day:02}")), "{view}");
+            assert!(view.contains(step), "Day {day} is missing {step}:\n{view}");
+        }
+        press(&mut app, KeyCode::Down);
     }
 }
 
