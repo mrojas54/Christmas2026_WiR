@@ -27,9 +27,12 @@ You get a starter with two programs that already work:
 - **`server`**, the Workshop's web server, built with axum. It has a "Dear Santa" form for children, and an API for the elves.
 - **`workshop`**, the elves' command-line tool, built with clap. It doesn't do any of the work itself: it sends requests to the server, and prints what comes back.
 
+## The pipeline
+
 Your job is to build the rest of the pipeline into the server, and a command for each step into `workshop`.
 
 ```text
+web form ──Day 12──▶ letters online ──▶ Workshop server ──▶ manifest and overview
  child's browser            Workshop server                 elf's terminal
 ┌────────────────┐        ┌───────────────────────┐        ┌───────────────────┐
 │ Dear Santa...  │ ─────▶ │ Arc<Mutex<Workshop>>  │ ◀───── │ workshop letters  │

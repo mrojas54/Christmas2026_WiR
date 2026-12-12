@@ -75,6 +75,169 @@ fn pipeline_shows_the_selected_lessons_readme_diagram() {
 }
 
 #[test]
+fn wide_pipeline_renders_every_readme_diagram_in_full() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+
+    for day in 0..STAGES.len() {
+        app.selected_day = day;
+        let diagram = super::diagrams::readme_diagram(day)
+            .unwrap_or_else(|| panic!("Day {} needs a README diagram", day + 1));
+        // At 136 columns the tracker and the lower panel each add one cell of padding.
+        let screen = screen_text(&app, 136, 30);
+        let rendered = screen
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let expected = diagram
+            .lines()
+            .map(|line| format!("  {line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(rendered.contains(&expected), "Day {}:\n{rendered}", day + 1);
+    }
+}
+
+#[test]
+fn short_pipeline_uses_the_full_error_diagram_when_it_fits() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.selected_day = 6;
+    let view = screen_text(&app, 136, 13);
+    assert!(view.contains("> 07  proper errors"), "{view}");
+    assert!(view.contains("day-07/README.md"), "{view}");
+    for line in super::diagrams::readme_diagram(6).unwrap().lines() {
+        assert!(view.contains(line), "Missing {line} in:\n{view}");
+    }
+}
+
+#[test]
+fn short_pipeline_keeps_the_transition_when_switching_from_day_8_to_9() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.selected_day = 7;
+    let towns = screen_text(&app, 30, 13);
+    assert!(towns.contains("──Day 8──▶ count by town"), "{towns}");
+    assert!(towns.contains("chimney / door / check"), "{towns}");
+
+    press(&mut app, KeyCode::Down);
+    let gifts = screen_text(&app, 30, 13);
+    for detail in [
+        "> 09  wrapped gifts",
+        "day-09/README.md",
+        "──Day 2──▶ Gift",
+        "──Day 9──▶ Wrappable",
+        "q Quit",
+    ] {
+        assert!(gifts.contains(detail), "Missing {detail} in:\n{gifts}");
+    }
+}
+
+#[test]
+fn pipeline_labels_the_selected_step_at_every_diagram_size() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+
+    for day in 1..=STAGES.len() {
+        app.selected_day = day - 1;
+        for (width, height) in [
+            (237, 62),
+            (96, 30),
+            (68, 18),
+            (30, 18),
+            (136, 13),
+            (30, 13),
+            (30, 11),
+        ] {
+            let view = screen_text(&app, width, height);
+            assert!(view.contains(&format!("> {day:02}  ")), "{view}");
+            assert!(view.contains(&format!("day-{day:02}/README.md")), "{view}");
+            assert!(view.contains(&format!("──Day {day}──▶")), "{view}");
+        }
+    }
+}
+
+#[test]
+fn lower_panel_keeps_the_input_and_day_arrow_on_the_same_line() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+    let inputs = [
+        "letter",
+        "name and town",
+        "Child + Gift",
+        "present",
+        "loaded sleigh",
+        "loaded sleigh",
+        "manifest",
+        "manifest",
+        "Gift",
+        "wrapped gifts",
+        "whole letters",
+        "form",
+    ];
+
+    for (index, input) in inputs.into_iter().enumerate() {
+        app.selected_day = index;
+        let arrow = format!("──Day {}──▶", index + 1);
+        for width in [68, 96, 136] {
+            let screen = screen_text(&app, width, 30);
+            let transition = screen.lines().find_map(|line| line.split_once(&arrow));
+            let (before, after) =
+                transition.unwrap_or_else(|| panic!("Missing {arrow} at {width} columns"));
+            assert!(
+                before.contains(input),
+                "Expected {input} before {arrow}:\n{screen}"
+            );
+            assert!(!after.trim().is_empty(), "No step after {arrow}:\n{screen}");
+        }
+    }
+}
+
+#[test]
+fn day_11_workers_find_the_town_before_updating_the_tally() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.selected_day = 10;
+    for (width, height) in [(136, 30), (68, 18)] {
+        let view = screen_text(&app, width, height);
+        let mut flow = view.as_str();
+        for step in [
+            "whole letters",
+            "──Day 11──▶ elf threads",
+            "town or Unknown",
+            "shared tally",
+        ] {
+            let (_, rest) = flow
+                .split_once(step)
+                .unwrap_or_else(|| panic!("Expected {step} next in:\n{view}"));
+            flow = rest;
+        }
+    }
+}
+
+#[test]
 fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
@@ -118,35 +281,36 @@ fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
 }
 
 #[test]
-fn pipeline_fits_each_compact_flow_in_its_smallest_side_panel() {
+fn compact_flows_keep_their_last_step_across_the_padding_threshold() {
     let temp = tempfile::tempdir().unwrap();
     let mut app = App::new(
         Progress::load(temp.path().to_path_buf()).unwrap(),
         BEFORE_WORKSHOP,
     );
     app.snow = false;
-    let viewport = Size::new(68, 18);
     let last_steps = [
         "clean name and town",
-        "└─▶ JSON",
-        "sleigh → dispatched",
-        "└─▶ next trip",
+        "└──▶ JSON",
+        "sleigh ──▶ dispatch",
+        "└──▶ next trip",
         "plan (JSON)",
         "+ reason",
         "ask family",
         "chimney / door / check",
-        "tagged gifts → sleigh",
-        "Letter → borrowed sign-off",
-        "count letters by town",
+        "──▶ sleigh",
+        "borrowed name, town",
+        "gifts ──▶ async wrapping",
         "Elf CLI ↔ server API",
     ];
 
     for (index, step) in last_steps.into_iter().enumerate() {
         let day = index + 1;
-        let view = screen_text(&app, viewport.width, viewport.height);
-        assert!(view.contains(&format!("> {day:02}")), "{view}");
-        assert!(view.contains(step), "Day {day} is missing {step}:\n{view}");
-        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE), viewport);
+        for height in [18, 19, 20] {
+            let view = screen_text(&app, 68, height);
+            assert!(view.contains(&format!("> {day:02}")), "{view}");
+            assert!(view.contains(step), "Day {day} is missing {step}:\n{view}");
+        }
+        press(&mut app, KeyCode::Down);
     }
 }
 

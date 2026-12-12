@@ -28,6 +28,15 @@ Juniper took the chalk off the shelf and held it up. "One piece of chalk. If you
 - How to let threads take turns changing it with `Mutex`
 - What `async` and `.await` are, and how they're different from threads
 
+## The pipeline
+
+```text
+whole letters      ──Day 11──▶ elf threads ──▶ find town or Unknown ──▶ add 1 to the shared tally
+… ──Day 2──▶ gifts ──Day 11──▶ async wrapping ──▶ wrapped gifts in the original order
+```
+
+Each elf calls `town_from_letter` on a whole letter before updating the tally. Lucy signs hers `Love, Lucy` without a town, so her letter counts under `Unknown`.
+
 ## Threads
 
 A **thread** runs some of your code at the same time as the rest of it. [`thread::spawn`](https://doc.rust-lang.org/std/thread/fn.spawn.html) takes a closure, as on Day 4, and starts it on a new thread, and the handle it gives back lets you wait for that thread to finish.
