@@ -36,6 +36,121 @@ fn pipeline_explains_the_selected_day_and_its_next_action() {
 }
 
 #[test]
+fn pipeline_shows_the_selected_lessons_readme_diagram() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        DECEMBER_4,
+    );
+    app.snow = false;
+
+    let sorting = screen_text(&app, 137, 39);
+    assert!(
+        sorting.contains("sorted, heaviest first ──▶ loaded sleigh"),
+        "{sorting}"
+    );
+    assert!(sorting.contains("└──▶ left for the next trip"), "{sorting}");
+    assert!(sorting.contains("12  letters online"), "{sorting}");
+
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Down);
+    }
+    let towns = screen_text(&app, 137, 39);
+    assert!(
+        towns.contains("manifest ──Day 8──▶ town report (JSON)"),
+        "{towns}"
+    );
+    assert!(
+        towns.contains("Bury:    1 chimney, 1 front door"),
+        "{towns}"
+    );
+    assert!(!towns.contains("left for the next trip"), "{towns}");
+    assert!(towns.contains("cargo test -p day-08"), "{towns}");
+
+    press(&mut app, KeyCode::End);
+    let project = screen_text(&app, 137, 39);
+    assert!(project.contains("Arc<Mutex<Workshop>>"), "{project}");
+    assert!(project.contains("workshop manifest"), "{project}");
+    assert!(project.contains("day-12/README.md"), "{project}");
+}
+
+#[test]
+fn pipeline_keeps_the_address_branches_readable_in_a_standard_terminal() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        DECEMBER_4,
+    );
+    app.snow = false;
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down);
+
+    let manifest = screen_text(&app, 80, 24);
+    for detail in [
+        "book?",
+        "child's letter?",
+        "check list",
+        "+ reason",
+        "cargo test -p day-06",
+    ] {
+        assert!(
+            manifest.contains(detail),
+            "{detail} missing from:\n{manifest}"
+        );
+    }
+    for stage in STAGES {
+        assert!(
+            manifest.contains(stage),
+            "{stage} missing from:\n{manifest}"
+        );
+    }
+
+    press(&mut app, KeyCode::Down);
+    let errors = screen_text(&app, 60, 20);
+    for detail in [
+        "bad pattern",
+        "read by hand",
+        "ask family",
+        "day-07/README.md",
+    ] {
+        assert!(errors.contains(detail), "{detail} missing from:\n{errors}");
+    }
+}
+
+#[test]
+fn pipeline_fits_each_compact_flow_in_its_smallest_side_panel() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = App::new(
+        Progress::load(temp.path().to_path_buf()).unwrap(),
+        BEFORE_WORKSHOP,
+    );
+    app.snow = false;
+    let viewport = Size::new(68, 18);
+    let last_steps = [
+        "clean name and town",
+        "└─▶ JSON",
+        "sleigh → dispatched",
+        "└─▶ next trip",
+        "plan (JSON)",
+        "+ reason",
+        "ask family",
+        "chimney / door / check",
+        "tagged gifts → sleigh",
+        "Letter → borrowed sign-off",
+        "count letters by town",
+        "Elf CLI ↔ server API",
+    ];
+
+    for (index, step) in last_steps.into_iter().enumerate() {
+        let day = index + 1;
+        let view = screen_text(&app, viewport.width, viewport.height);
+        assert!(view.contains(&format!("> {day:02}")), "{view}");
+        assert!(view.contains(step), "Day {day} is missing {step}:\n{view}");
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE), viewport);
+    }
+}
+
+#[test]
 fn compact_pipeline_confirms_a_save_and_shows_the_next_status() {
     let temp = tempfile::tempdir().unwrap();
     let directory = temp.path().to_path_buf();

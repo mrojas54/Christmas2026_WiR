@@ -14,13 +14,14 @@ use crate::{
     progress::{DAY_COUNT, Status},
 };
 
-use super::{CRANBERRY, CREAM, GOLD, MINT, MUTED, RED, SELECTION, art::draw_gift, status_color};
+use super::{
+    CRANBERRY, CREAM, GOLD, MINT, MUTED, RED, SELECTION, art::draw_gift, diagrams, status_color,
+};
 
 const PANEL: Color = Color::Rgb(16, 38, 40);
 
-// What each day's work produces, from the "The pipeline" diagrams in the day
-// READMEs. Days 7 and 9 to 12 have no diagram: Day 7's label follows its title,
-// Days 9 to 11 follow the next day's "Previously" line, and Day 12 its own intro.
+// Short output labels for the overview. The selected day's README flow has
+// room for the inputs and decisions that lead to its output.
 const PIPELINE: [&str; DAY_COUNT] = [
     "name and town",
     "Child + Gift",
@@ -37,22 +38,62 @@ const PIPELINE: [&str; DAY_COUNT] = [
 ];
 const STATUS_COLUMN: u16 = 22;
 const PANEL_HEIGHT: u16 = 13;
+const FULL_DIAGRAM_HEIGHT: u16 = 11;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DayPanel {
+    Overview,
+    Diagram,
+    Dashboard,
+}
 
 pub(super) fn draw_pipeline(frame: &mut Frame, area: Rect, app: &App) {
+    let day = app.selected_day;
     if area.width >= 66 && area.height >= PANEL_HEIGHT {
+        let (overview, diagram) = if area.height > PANEL_HEIGHT + FULL_DIAGRAM_HEIGHT {
+            let [overview, _, diagram] = Layout::vertical([
+                Constraint::Length(PANEL_HEIGHT),
+                Constraint::Length(1),
+                Constraint::Fill(1),
+            ])
+            .areas(area);
+            (overview, Some(diagram))
+        } else {
+            (area, None)
+        };
         let [stages, _, details] = Layout::horizontal([
             Constraint::Length(36),
             Constraint::Length(2),
             Constraint::Fill(1),
         ])
+        .areas(overview);
+        draw_stages(frame, stages, app);
+        if let Some(diagram) = diagram {
+            draw_day_panel(frame, details, app, DayPanel::Overview);
+            let inside = diagram.inner(Margin::new(1, 1));
+            let flow = diagrams::fitting(day, inside.width, usize::from(inside.height));
+            frame.render_widget(Block::new().bg(PANEL), diagram);
+            frame.render_widget(Paragraph::new(flow).fg(CREAM), inside);
+        } else {
+            draw_day_panel(frame, details, app, DayPanel::Diagram);
+        }
+    } else {
+        let flow = diagrams::compact(day);
+        let flow_height = flow.height() as u16;
+        let flow_height = if area.height >= flow_height + 4 {
+            flow_height
+        } else {
+            0
+        };
+        let [stages, path, diagram] = Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+            Constraint::Length(flow_height),
+        ])
         .areas(area);
         draw_stages(frame, stages, app);
-        draw_day_panel(frame, details, app, false);
-    } else {
-        let [stages, path] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
-        draw_stages(frame, stages, app);
-        frame.render_widget(Line::from(exercise_path(app.selected_day).fg(MUTED)), path);
+        frame.render_widget(Line::from(exercise_path(day).fg(MUTED)), path);
+        frame.render_widget(Paragraph::new(flow).fg(CREAM), diagram);
     }
 }
 
@@ -65,7 +106,7 @@ pub(super) fn draw_dashboard(frame: &mut Frame, area: Rect, app: &App) {
             Constraint::Length(34),
         ])
         .areas(area);
-        draw_day_panel(frame, details, app, true);
+        draw_day_panel(frame, details, app, DayPanel::Dashboard);
         draw_gift(
             frame,
             Rect {
@@ -165,10 +206,13 @@ fn draw_stages(frame: &mut Frame, area: Rect, app: &App) {
     }
 }
 
-fn draw_day_panel(frame: &mut Frame, area: Rect, app: &App, in_dashboard: bool) {
-    let area = Rect {
-        height: PANEL_HEIGHT,
-        ..area
+fn draw_day_panel(frame: &mut Frame, area: Rect, app: &App, panel: DayPanel) {
+    let area = match panel {
+        DayPanel::Dashboard => Rect {
+            height: PANEL_HEIGHT,
+            ..area
+        },
+        _ => area,
     };
     let day = app.selected_day;
     let status = app.progress.status(day);
@@ -185,21 +229,39 @@ fn draw_day_panel(frame: &mut Frame, area: Rect, app: &App, in_dashboard: bool) 
     let mut lines = vec![
         Line::from(format!("Day {:02}{today}", day + 1).fg(GOLD).bold()),
         Line::from(PIPELINE[day].fg(CREAM).bold()),
-        Line::default(),
-        Line::from(status.label().fg(status_color(status)).bold()),
-        Line::default(),
+    ];
+    if panel != DayPanel::Diagram {
+        lines.push(Line::default());
+    }
+    lines.push(Line::from(status.label().fg(status_color(status)).bold()));
+    if panel != DayPanel::Diagram {
+        lines.push(Line::default());
+    }
+    lines.extend([
         Line::from(heading.fg(MUTED)),
         Line::from(exercise_path(day).fg(CREAM)),
-    ];
+    ]);
     if day + 1 < DAY_COUNT {
         lines.push(Line::from(
             format!("cargo test -p day-{:02}", day + 1).fg(MUTED),
         ));
     }
-    let inside = area.inner(Margin::new(1, 1));
-    if in_dashboard {
-        lines.push(Line::default());
-        lines.push(earlier_days(app, inside.width));
+    let vertical_margin = u16::from(panel != DayPanel::Diagram || area.height > PANEL_HEIGHT);
+    let inside = area.inner(Margin::new(1, vertical_margin));
+    match panel {
+        DayPanel::Dashboard => {
+            lines.push(Line::default());
+            lines.push(earlier_days(app, inside.width));
+        }
+        DayPanel::Diagram => {
+            let remaining = usize::from(inside.height).saturating_sub(lines.len());
+            let flow = diagrams::fitting(day, inside.width, remaining);
+            if remaining > flow.height() {
+                lines.push(Line::default());
+            }
+            lines.extend(flow.lines.into_iter().map(|line| line.fg(CREAM)));
+        }
+        DayPanel::Overview => {}
     }
     frame.render_widget(Block::new().bg(PANEL), area);
     frame.render_widget(Paragraph::new(lines), inside);
