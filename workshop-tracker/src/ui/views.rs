@@ -246,7 +246,8 @@ fn draw_day_panel(frame: &mut Frame, area: Rect, app: &App, panel: DayPanel) {
             format!("cargo test -p day-{:02}", day + 1).fg(MUTED),
         ));
     }
-    let vertical_margin = u16::from(panel != DayPanel::Diagram || area.height > PANEL_HEIGHT);
+    // Leave all 13 rows available for the exercise details and compact diagram.
+    let vertical_margin = u16::from(panel != DayPanel::Diagram || area.height >= PANEL_HEIGHT + 2);
     let inside = area.inner(Margin::new(1, vertical_margin));
     match panel {
         DayPanel::Dashboard => {

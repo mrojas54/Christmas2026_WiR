@@ -13,6 +13,13 @@ Pip, the junior elf, has been tasked with processing all the incoming letters fr
 - The difference between owned text (`String`) and borrowed text (`&str`)
 - How to find useful string methods in the standard library docs
 
+## The pipeline
+
+```text
+letter ──Day 1──▶ find the sign-off ──▶ clean the name ──▶ name and town
+                  Love, zOË mAY from Tromsø            ──▶ name: Zoë May, town: Tromsø
+```
+
 ## How tests work
 
 A **test** is a small function that checks your code does what it should. Ours live in `tests/day_01.rs`. You don't need to change that file, but do have a read, because the tests tell you exactly what's expected.

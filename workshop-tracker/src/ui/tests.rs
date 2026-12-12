@@ -155,16 +155,16 @@ fn pipeline_fits_each_compact_flow_in_its_smallest_side_panel() {
     let viewport = Size::new(68, 18);
     let last_steps = [
         "clean name and town",
-        "└─▶ JSON",
-        "sleigh → dispatched",
-        "└─▶ next trip",
+        "└──▶ JSON",
+        "sleigh ──▶ dispatch",
+        "└──▶ next trip",
         "plan (JSON)",
         "+ reason",
         "ask family",
         "chimney / door / check",
-        "tagged gifts → sleigh",
-        "Letter → borrowed sign-off",
-        "count letters by town",
+        "──▶ sleigh",
+        "borrowed name, town",
+        "gifts ──▶ async wrapping",
         "Elf CLI ↔ server API",
     ];
 

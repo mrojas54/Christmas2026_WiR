@@ -6,77 +6,89 @@ use crate::progress::DAY_COUNT;
 
 const READMES: [&str; DAY_COUNT] = include!(concat!(env!("OUT_DIR"), "/day_readmes.rs"));
 
-// Compact versions keep the lesson's inputs, outputs and decisions on screen
-// when its diagram is too wide. For Days 1, 7, and 9–11 they follow the prose.
-const LETTER_TO_NAME_AND_TOWN: &str = "Letter → name and town";
-const CHILD_AND_GIFT_TO_PRESENT: &str = "  → Child + Gift → present";
+// These fit the smallest side panel (26 columns by 7 rows). Keep the same
+// labelled arrows as the lesson READMEs when a diagram needs to be shortened.
+const LOADED_SLEIGH: &str = "… ──Day 4──▶ loaded sleigh";
 
 const COMPACT_FLOWS: [&[&str]; DAY_COUNT] = [
-    &["Letter → sign-off", "  → clean name and town"],
+    &["letter ──Day 1──▶ sign-off", "  ──▶ clean name and town"],
     &[
-        LETTER_TO_NAME_AND_TOWN,
-        "  → Child",
-        "     ├─▶ Gift",
-        "     └─▶ JSON",
+        "… ──Day 1──▶ name and town",
+        "  ──Day 2──▶ Child",
+        "              ├──▶ Gift",
+        "              └──▶ JSON",
     ],
     &[
-        LETTER_TO_NAME_AND_TOWN,
-        CHILD_AND_GIFT_TO_PRESENT,
-        "  → sleigh → dispatched",
+        "… ──Day 2──▶ Child + Gift",
+        "  ──Day 3──▶ present",
+        "  ──▶ sleigh ──▶ dispatch",
     ],
     &[
-        LETTER_TO_NAME_AND_TOWN,
-        CHILD_AND_GIFT_TO_PRESENT,
-        "  → sort heaviest first",
-        "     ├─▶ loaded sleigh",
-        "     └─▶ next trip",
+        "… ──Day 3──▶ present",
+        "  ──Day 4──▶ sort presents",
+        "     heaviest first",
+        "     ├──▶ loaded sleigh",
+        "     └──▶ next trip",
     ],
     &[
-        "Loaded sleigh → address?",
-        "  ├─▶ missing → skip",
-        "  └─▶ found → check width",
-        "       → chimney or door",
-        "       → plan (JSON)",
+        LOADED_SLEIGH,
+        "  ──Day 5──▶ address?",
+        "  ├──▶ missing ──▶ skip",
+        "  └──▶ found ──▶ width?",
+        "       ──▶ chimney or door",
+        "       ──▶ plan (JSON)",
     ],
     &[
-        "Loaded sleigh → book?",
-        "  ├─▶ yes → delivery",
-        "  └─▶ no → child's letter?",
-        "      ├─▶ yes → delivery",
-        "      └─▶ no → check list",
+        LOADED_SLEIGH,
+        "  ──Day 6──▶ book?",
+        "  ├──yes──▶ delivery",
+        "  └──no──▶ child's letter?",
+        "      ├──yes──▶ delivery",
+        "      └──no──▶ check list",
         "               + reason",
     ],
     &[
-        "Address error → reason",
-        "  ├─▶ bad pattern → fix",
-        "  ├─▶ none → read by hand",
-        "  └─▶ many → ask family",
+        "… ──Day 6──▶ manifest",
+        "  ──Day 7──▶ address error",
+        "  ├──▶ bad pattern ──▶ fix",
+        "  ├──▶ no address",
+        "  │    └──▶ read by hand",
+        "  └──▶ multiple addresses",
+        "       └──▶ ask family",
     ],
     &[
-        "Manifest → count by town",
-        "  → town report (JSON)",
+        "… ──Day 6/7──▶ manifest",
+        "  ──Day 8──▶ count by town",
+        "  ──▶ town report (JSON)",
         "    chimney / door / check",
     ],
     &[
-        "Gift → Wrappable",
-        "  → wrap or add a bow",
-        "  → tagged gifts → sleigh",
+        "… ──Day 2──▶ Gift",
+        "  ──Day 9──▶ Wrappable",
+        "  ──▶ wrap or add a bow",
+        "  ──▶ tagged gifts",
+        "  ──▶ sleigh",
     ],
     &[
-        "Wrapped gifts → Sack<T>",
-        "  → weight by gift type",
-        "Letter → borrowed sign-off",
+        "… ──Day 9──▶ wrapped gifts",
+        "  ──Day 10──▶ Sack<T>",
+        "  ──▶ weight by gift type",
+        "letter ──▶ SignOff<'a>",
+        "  ──▶ borrowed name, town",
     ],
     &[
-        "Letters → elf threads",
-        "  → lock shared tally",
-        "  → count letters by town",
+        "… ──Day 10──▶ sign-offs",
+        "  ──Day 11──▶ elf threads",
+        "  ──▶ lock shared tally",
+        "  ──▶ count by town",
+        "gifts ──▶ async wrapping",
     ],
     &[
-        "Browser form → server",
-        "  → letters → check list",
-        "  → choose → wrap → load",
-        "  → manifest",
+        "form ──Day 12──▶ server",
+        "  ──▶ letters",
+        "  ──▶ check list",
+        "  ──▶ choose ──▶ wrap",
+        "  ──▶ load ──▶ manifest",
         "Elf CLI ↔ server API",
     ],
 ];
@@ -93,12 +105,7 @@ pub(super) fn fitting(day: usize, width: u16, height: usize) -> Text<'static> {
 }
 
 fn readme_diagram(day: usize) -> Option<&'static str> {
-    let heading = if day + 1 == DAY_COUNT {
-        "## Today is different"
-    } else {
-        "## The pipeline"
-    };
-    let (_, rest) = READMES[day].split_once(heading)?;
+    let (_, rest) = READMES[day].split_once("## The pipeline")?;
     let section = rest.split("\n## ").next()?;
     let (_, fence) = section.split_once("```text")?;
     let (diagram, _) = fence.split_once("```")?;

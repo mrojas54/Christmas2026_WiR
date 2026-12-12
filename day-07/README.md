@@ -28,6 +28,15 @@ Juniper nodded. "An error should tell you two things: what went wrong, and what 
 - How `#[from]` lets `?` convert errors for you
 - How to give an error type its own methods
 
+## The pipeline
+
+```text
+… ──Day 6──▶ manifest ──Day 7──▶ DeliveryError ──▶ reason and action
+                                      ├──▶ BadPattern   ──▶ fix the address pattern
+                                      ├──▶ NoAddress    ──▶ read the letter by hand
+                                      └──▶ TwoAddresses ──▶ ask the family which address to use
+```
+
 ## Read this first
 
 This day is based on two blog posts written for a Women in Rust talk. Each one stands alone, and they go into more depth than this README:

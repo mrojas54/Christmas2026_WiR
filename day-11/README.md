@@ -28,6 +28,13 @@ Juniper took the chalk off the shelf and held it up. "One piece of chalk. If you
 - How to let threads take turns changing it with `Mutex`
 - What `async` and `.await` are, and how they're different from threads
 
+## The pipeline
+
+```text
+… ──Day 10──▶ letter sign-offs ──Day 11──▶ elf threads ──▶ shared tally ──▶ letter counts by town
+… ──Day 2──▶ gifts             ──Day 11──▶ async wrapping ──▶ wrapped gifts in the original order
+```
+
 ## Threads
 
 A **thread** runs some of your code at the same time as the rest of it. [`thread::spawn`](https://doc.rust-lang.org/std/thread/fn.spawn.html) takes a closure, as on Day 4, and starts it on a new thread, and the handle it gives back lets you wait for that thread to finish.

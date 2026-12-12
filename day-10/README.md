@@ -31,6 +31,13 @@ Pip wrote it. Then the post arrived: another six sacks of letters, and more on t
 - How to make a generic struct
 - What a **lifetime** is, and when Rust needs you to write one
 
+## The pipeline
+
+```text
+… ──Day 9──▶ wrapped gifts   ──Day 10──▶ Sack<T> ──▶ total weight by gift type
+… ──Day 1──▶ letter sign-off ──Day 10──▶ SignOff<'a> ──▶ borrowed name and town
+```
+
 ## Generics
 
 On Day 9, every gift went in a `Box<dyn Wrappable>`, so one `Vec` could hold a mix. Today each sack holds one kind of gift, and **generics** let you write a function once and use it for any of them:

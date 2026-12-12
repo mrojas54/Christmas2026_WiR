@@ -30,6 +30,15 @@ Juniper laughed. "Then that's your answer. Stop asking _which_ gift it is. Ask w
 - How to keep different types in one `Vec` with `Box<dyn Trait>`
 - When to use an enum, and when to use a trait
 
+## The pipeline
+
+```text
+… ──Day 2──▶ Gift ──Day 9──▶ Wrappable ──▶ wrap and tag ──▶ loaded sleigh
+                                              ├──▶ kite, book or socks ──▶ plain paper
+                                              ├──▶ teddy               ──▶ tissue paper
+                                              └──▶ bike                ──▶ a bow
+```
+
 ## Traits: what a type can do
 
 Since Day 2, the kinds of gift have been an enum. An enum works well when you know every case up front, but every time a child wants something new, the enum has to change, and so does every `match` on it.
