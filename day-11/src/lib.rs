@@ -16,6 +16,10 @@
 //! ```
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
+use tokio::time::sleep;
 
 // --- Part 1: threads, Arc and Mutex -----------------------------------------
 
@@ -23,7 +27,20 @@ use std::collections::BTreeMap;
 /// the shared count for every present they wrap. Each elf gets their own
 /// thread. Once they've all finished, give back how many got wrapped.
 pub fn wrap_count(elves: usize, presents_each: u32) -> u32 {
-    todo!("{elves} elves wrap {presents_each} presents each")
+    let wrapped_counter = Arc::new(Mutex::new(0));
+    let mut handlers = vec![];
+    for _ in 0..elves {
+        let counter = Arc::clone(&wrapped_counter);
+        let handler = thread::spawn(move || {
+            let mut present_num = counter.lock().unwrap();
+            *present_num += presents_each;
+        });
+        handlers.push(handler);
+    }
+    for handler in handlers {
+        handler.join().unwrap();
+    }
+    *wrapped_counter.lock().unwrap()
 }
 
 /// The town from a letter's sign-off, like Day 10's `town_or`, but as a
@@ -45,7 +62,43 @@ pub fn town_from_letter(letter: &str) -> String {
 /// own pile and their own thread. Once they've all finished, give back the
 /// tally.
 pub fn count_towns(letters: &[String], elves: usize) -> BTreeMap<String, usize> {
-    todo!("{elves} elves count the towns in {} letters", letters.len())
+    let (letter_handler_tx, letter_handler_rx) = mpsc::channel::<String>();
+    let shared_letter_handler_rx = Arc::new(Mutex::new(letter_handler_rx));
+
+    let (town_results_tx, town_results_rx) = mpsc::channel::<String>();
+    let mut town_tally = BTreeMap::new();
+    let mut handlers: Vec<thread::JoinHandle<()>> = vec![];
+    for _ in 0..elves {
+        let town_results_tx = town_results_tx.clone();
+        let tmp_letter_handler_rx = Arc::clone(&shared_letter_handler_rx);
+        let elf_handler: thread::JoinHandle<()> = thread::spawn(move || {
+            while let Ok(shared_letter) = { tmp_letter_handler_rx.lock().unwrap().recv() } {
+                town_results_tx
+                    .send(town_from_letter(&shared_letter))
+                    .unwrap();
+            }
+        });
+        handlers.push(elf_handler);
+    }
+
+    drop(town_results_tx);
+
+    for letter in letters {
+        letter_handler_tx.send(letter.clone()).unwrap();
+    }
+
+    drop(letter_handler_tx);
+
+    for town_results in town_results_rx {
+        town_tally
+            .entry(town_results)
+            .and_modify(|e| *e += 1)
+            .or_insert(1);
+    }
+    for elf_handler in handlers {
+        elf_handler.join().unwrap();
+    }
+    town_tally
 }
 
 // --- Part 2: a little async -------------------------------------------------
@@ -53,16 +106,34 @@ pub fn count_towns(letters: &[String], elves: usize) -> BTreeMap<String, usize> 
 /// Wrap a gift. The glue takes `seconds` to dry, so wait that long with
 /// tokio's clock, then give back `<gift>, wrapped`.
 pub async fn wrap(gift: &str, seconds: u64) -> String {
-    todo!("wrap {gift} and wait {seconds} seconds")
+    sleep(Duration::from_secs(seconds)).await;
+    format!("{gift}, wrapped")
 }
 
 /// Wrap two gifts at the same time.
 pub async fn wrap_two(first: &str, second: &str, seconds: u64) -> (String, String) {
-    todo!("wrap {first} and {second} at the same time, {seconds} seconds each")
+    let first_wrapper = first.to_owned();
+    let second_wrapper = second.to_owned();
+    let first_handler = tokio::spawn(async move { wrap(&first_wrapper, seconds).await });
+    let second_handler = tokio::spawn(async move { wrap(&second_wrapper, seconds).await });
+
+    (first_handler.await.unwrap(), second_handler.await.unwrap())
 }
 
 /// Wrap every gift at the same time. Give them back in the same order they
 /// came in.
 pub async fn wrap_all(gifts: Vec<String>, seconds: u64) -> Vec<String> {
-    todo!("wrap {gifts:?} at the same time, {seconds} seconds each")
+    let mut wrapping_results = vec![];
+    let mut wrapping_handlers = vec![];
+
+    for gift in gifts {
+        wrapping_handlers.push(tokio::spawn(async move { wrap(&gift, seconds).await }));
+    }
+
+    for handler in wrapping_handlers {
+        let handler_result = handler.await.unwrap();
+        wrapping_results.push(handler_result);
+    }
+
+    wrapping_results
 }
